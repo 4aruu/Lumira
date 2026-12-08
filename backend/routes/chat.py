@@ -2,9 +2,10 @@ import os
 import shutil
 import random
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 
+from core.security import optional_exhibitor
 from models.schemas import ChatRequest
 from services import stt_service
 from services.tts_service import speak as tts_speak
@@ -68,7 +69,15 @@ async def speak(text: str, voice: str | None = None):
 
 
 @router.post("/api/chat")
-async def chat_endpoint(request: ChatRequest, background_tasks: BackgroundTasks):
+async def chat_endpoint(
+    request: ChatRequest,
+    background_tasks: BackgroundTasks,
+    exhibitor: str | None = Depends(optional_exhibitor),
+):
+    # --- All-projects chat is for signed-in exhibitors only (an invalid token = visitor) ---
+    if not request.active_file and exhibitor is None:
+        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
+
     # --- Validate dataset still exists ---
     if request.active_file and not _dataset_exists(request.active_file):
         raise HTTPException(
@@ -76,8 +85,8 @@ async def chat_endpoint(request: ChatRequest, background_tasks: BackgroundTasks)
             f"Dataset \"{request.active_file}\" no longer exists. It may have been deleted."
         )
 
-    # --- Check QR is active (exhibitor hasn't disabled it) ---
-    if request.active_file and not _is_qr_active(request.active_file):
+    # --- Check QR is active (exhibitor hasn't disabled it); exhibitors may test any state ---
+    if request.active_file and exhibitor is None and not _is_qr_active(request.active_file):
         raise HTTPException(
             403,
             "This project's QR has been deactivated by the exhibitor. The bot is currently offline for this project."

@@ -146,14 +146,14 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T025 [P] [US2] Write failing tests in `backend/tests/test_chat_access.py`, covering every row of the `POST /api/chat` table in contracts/http-api.md:
+- [X] T025 [P] [US2] Write failing tests in `backend/tests/test_chat_access.py`, covering every row of the `POST /api/chat` table in contracts/http-api.md:
   - monkeypatch `routes.chat.ask_lumira` to yield `"ok"`, and stub `_dataset_exists`, `_is_qr_active` and the `analytics.log_message` background calls
   - include "an invalid token is treated as a visitor"
   - assert `ask_lumira` is never called on a refused request
 
 ### Implementation for User Story 2
 
-- [ ] T026 [US2] In `backend/routes/chat.py`, add `exhibitor: str | None = Depends(optional_exhibitor)` to `chat_endpoint`:
+- [X] T026 [US2] In `backend/routes/chat.py`, add `exhibitor: str | None = Depends(optional_exhibitor)` to `chat_endpoint`:
   - no `active_file` and no exhibitor → 401
   - the QR check is skipped for exhibitors
   - the dataset-existence check stays for everyone
