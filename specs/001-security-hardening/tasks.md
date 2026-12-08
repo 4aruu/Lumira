@@ -49,8 +49,8 @@ description: "Task list for Security Hardening (PR 2)"
   - `exhibitor_emails` is `Annotated[frozenset[str], NoDecode]` with a before-validator
   - the rate-limit strings are validated with `limits.parse_many`
   - update `backend/tests/conftest.py`'s `settings_env` to set `JWT_SECRET` (64 characters), `EXHIBITOR_EMAILS=exhibitor@example.com` and `STT_ENABLED=false`
-- [ ] T005 Write a failing test, `backend/tests/test_app_factory.py`, that imports `main.create_app` under `settings_env` and builds the app without loading Whisper (assert `services.stt_service.stt_model is None`, and that no `WhisperModel` was constructed: monkeypatch it to raise).
-- [ ] T006 Move Whisper loading out of import time (research R8), using `Settings.stt_enabled` (data-model.md):
+- [X] T005 Write a failing test, `backend/tests/test_app_factory.py`, that imports `main.create_app` under `settings_env` and builds the app without loading Whisper (assert `services.stt_service.stt_model is None`, and that no `WhisperModel` was constructed: monkeypatch it to raise).
+- [X] T006 Move Whisper loading out of import time (research R8), using `Settings.stt_enabled` (data-model.md):
   - `backend/services/stt_service.py`: expose `load_stt_model()`, which sets the module-level `stt_model`
   - `backend/main.py`: `create_app()` calls it in a lifespan startup hook when `settings.stt_enabled`
   - `backend/routes/chat.py`: read `stt_service.stt_model` at request time instead of importing the name

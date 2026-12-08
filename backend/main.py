@@ -1,6 +1,8 @@
 """Lumira backend entry point: `uvicorn main:app` (run from backend/)."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -17,6 +19,7 @@ from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
+from services import stt_service
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +30,14 @@ def create_app(settings: Settings) -> FastAPI:
     ensure_data_dirs(settings)
     configure_logging(settings.log_level, settings.log_dir)
 
-    app = FastAPI()
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Whisper loads before the first request, as before, but not at import time.
+        if settings.stt_enabled:
+            stt_service.load_stt_model()
+        yield
+
+    app = FastAPI(lifespan=lifespan)
     # Added first so it wraps CORS: every response, including preflights, gets a request id.
     app.add_middleware(
         CORSMiddleware,

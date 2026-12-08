@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -24,3 +25,16 @@ def settings_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Pa
         engine.get_engine().dispose()  # release the SQLite file before tmp_path cleanup
     engine.get_engine.cache_clear()
     config.get_settings.cache_clear()
+
+
+@pytest.fixture
+def restore_root_logger() -> Iterator[None]:
+    """Undo handlers added by configure_logging (create_app calls it)."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    for handler in root.handlers:
+        if handler not in handlers:
+            handler.close()
+    root.handlers[:] = handlers
+    root.setLevel(level)

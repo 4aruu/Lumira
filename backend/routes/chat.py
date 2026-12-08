@@ -6,7 +6,7 @@ from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException
 from fastapi.responses import StreamingResponse
 
 from models.schemas import ChatRequest
-from services.stt_service import stt_model, inference_lock
+from services import stt_service
 from services.tts_service import speak as tts_speak
 from bot import ask_lumira
 from routes.files import _is_qr_active
@@ -27,9 +27,10 @@ def _dataset_exists(filename: str) -> bool:
 
 @router.post("/api/stt")
 async def speech_to_text(file: UploadFile = File(...)):
+    stt_model = stt_service.stt_model  # read at request time: loaded at app startup
     if not stt_model: raise HTTPException(503, "STT Offline")
 
-    async with inference_lock:
+    async with stt_service.inference_lock:
         # Preserve original file extension for correct FFmpeg/Whisper decoding
         # iOS sends .mp4, Chrome sends .webm, fallback to .wav
         original_name = file.filename or "audio.wav"
