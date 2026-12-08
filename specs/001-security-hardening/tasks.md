@@ -314,7 +314,7 @@ description: "Task list for Security Hardening (PR 2)"
 - [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
 - [X] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
 - [X] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
-- [ ] T055 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
+- [X] T055 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
 
 ---
 
