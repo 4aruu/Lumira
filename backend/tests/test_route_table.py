@@ -37,3 +37,27 @@ def test_public_routes_all_exist(app):
 
     missing = sorted(PUBLIC_API_ROUTES - set(_api_routes(app)))
     assert missing == []
+
+
+def _unclassifiable_api_routes(app) -> list[str]:
+    """Routes under /api the table above can't see: mounts, websockets, raw Starlette routes."""
+    return sorted(
+        route.path
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/api") and not isinstance(route, APIRoute)
+    )
+
+
+def test_every_api_path_is_an_api_route(app):
+    assert _unclassifiable_api_routes(app) == []
+
+
+def test_guard_catches_a_websocket_or_mount_under_api(app):
+    from starlette.staticfiles import StaticFiles
+
+    @app.websocket("/api/live")
+    async def live(websocket):  # pragma: no cover - never connected
+        await websocket.close()
+
+    app.mount("/api/raw", StaticFiles(directory="."))
+    assert _unclassifiable_api_routes(app) == ["/api/live", "/api/raw"]
