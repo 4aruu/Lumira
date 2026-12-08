@@ -185,7 +185,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `handleLogout` calls `clearToken()`
 - [X] T030 [P] [US3] Update `frontend/src/components/Dashboard.jsx` so convert uses `apiFetch('/api/convert', { auth: true, ... })`.
 - [X] T031 [P] [US3] Update `frontend/src/hooks/useAudio.js` so speak uses `apiFetch`, which sends `X-Session-ID`. Confirm the voice picker's values are exactly the keys of `VOICE_MAP` in `backend/services/tts_service.py`.
-- [ ] T032 [US3] Run `npm run build` in `frontend/`, then verify in the browser pane with the backend on `run.ps1`:
+- [X] T032 [US3] Run `npm run build` in `frontend/`, then verify in the browser pane with the backend on `run.ps1`:
   - quickstart step 3: login loads the files and analytics, and closing the tab signs out
   - quickstart step 4.5: a visitor link has no 401s in the console and makes no `/api/files` or `/api/analytics` requests
   - quickstart step 7: a bad token returns to login with the message
@@ -228,7 +228,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `backend/routes/files.py`: exists
   - `backend/routes/auth_routes.py`: generate and verify, IP only
   - T034 passes
-- [ ] T038 [US4] In `frontend/src/App.jsx` `sendMessageToBackend`: a 429 response adds an AI message "You're asking quickly. Give me a few seconds and try again." and speaks it with `speakText`. Check it in the browser pane (quickstart step 5).
+- [X] T038 [US4] In `frontend/src/App.jsx` `sendMessageToBackend`: a 429 response adds an AI message "You're asking quickly. Give me a few seconds and try again." and speaks it with `speakText`. Check it in the browser pane (quickstart step 5).
 
 **Checkpoint**: one session can't flood the booth, and a crowd on one IP isn't blocked.
 
@@ -312,7 +312,7 @@ description: "Task list for Security Hardening (PR 2)"
   - run it twice and confirm the second run changes nothing
 - [X] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
 - [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
-- [ ] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
+- [X] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
 - [ ] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
 - [ ] T055 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
 
