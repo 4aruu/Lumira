@@ -61,4 +61,5 @@ app = create_app(get_settings())
 
 if __name__ == "__main__":
     # The booth serves visitors on the local network, so bind all interfaces.
-    uvicorn.run(app, host="0.0.0.0", port=8000)  # noqa: S104
+    # log_config=None keeps the JSON logging set up by create_app.
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_config=None)  # noqa: S104

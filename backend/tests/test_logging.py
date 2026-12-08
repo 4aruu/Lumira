@@ -108,3 +108,59 @@ def test_missing_request_id_generated():
 def test_request_id_visible_inside_handler():
     response = TestClient(_app()).get("/rid")
     assert response.json()["rid"] == response.headers["X-Request-ID"]
+
+
+def _crashing_app() -> FastAPI:
+    from core.middleware import RequestIdMiddleware
+
+    app = FastAPI()
+    app.add_middleware(RequestIdMiddleware)
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise RuntimeError("kaboom")
+
+    return app
+
+
+def test_unhandled_exception_returns_500_with_request_id():
+    response = TestClient(_crashing_app()).get("/boom", headers={"X-Request-ID": "crash-1"})
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"] == "crash-1"
+    assert response.json() == {"detail": "Internal Server Error"}
+    assert "kaboom" not in response.text
+
+
+def test_unhandled_exception_logged_with_request_id(caplog):
+    from core.logging import JsonFormatter
+
+    caplog.set_level(logging.ERROR)
+    caplog.handler.setFormatter(JsonFormatter())
+    TestClient(_crashing_app()).get("/boom", headers={"X-Request-ID": "crash-2"})
+    lines = [json.loads(line) for line in caplog.text.splitlines() if line.startswith("{")]
+    crash = [line for line in lines if "kaboom" in line.get("exc", "")]
+    assert crash and crash[0]["request_id"] == "crash-2"
+
+
+@pytest.fixture
+def restore_uvicorn_loggers() -> Iterator[None]:
+    names = ("uvicorn", "uvicorn.error", "uvicorn.access")
+    saved = {n: (logging.getLogger(n).handlers[:], logging.getLogger(n).propagate) for n in names}
+    yield
+    for name, (handlers, propagate) in saved.items():
+        logging.getLogger(name).handlers[:] = handlers
+        logging.getLogger(name).propagate = propagate
+
+
+def test_configure_logging_routes_uvicorn_loggers_to_root(
+    tmp_path, restore_root_logger, restore_uvicorn_loggers
+):
+    from core.logging import configure_logging
+
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logging.getLogger(name).handlers[:] = [logging.StreamHandler()]
+        logging.getLogger(name).propagate = False
+    configure_logging("INFO", tmp_path)
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        assert logging.getLogger(name).handlers == []
+        assert logging.getLogger(name).propagate is True

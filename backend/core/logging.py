@@ -10,6 +10,7 @@ from pathlib import Path
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 
 _LUMIRA_HANDLER = "_lumira_handler"
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 
 class JsonFormatter(logging.Formatter):
@@ -48,3 +49,10 @@ def configure_logging(level: str, log_dir: Path) -> None:
         setattr(handler, _LUMIRA_HANDLER, True)
         root.addHandler(handler)
     root.setLevel(level)
+
+    # uvicorn installs its own plain-text handlers with propagate=False; route its server
+    # errors and access lines through the JSON handlers instead.
+    for name in _UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True

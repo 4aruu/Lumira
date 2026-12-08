@@ -10,16 +10,29 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
-class Settings(BaseSettings):
+class StorageSettings(BaseSettings):
+    """Only where runtime data lives. Enough for migrations, which need no credentials."""
+
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     data_dir: Path = Field(default=BACKEND_DIR / "data")
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "lumira.db"
+
+    @property
+    def log_dir(self) -> Path:
+        return self.data_dir / "logs"
+
+
+class Settings(StorageSettings):
     # Default matches the pre-PR-1 behaviour of main.py so existing .env files keep working.
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default=["http://localhost:5173", "http://localhost:8000"]
     )
-    smtp_email: str
-    smtp_password: SecretStr
+    smtp_email: str = Field(min_length=1)
+    smtp_password: SecretStr = Field(min_length=1)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     @field_validator("cors_origins", mode="before")
@@ -36,20 +49,12 @@ class Settings(BaseSettings):
                 raise ValueError(f"origin {origin!r} must start with http:// or https://")
         return origins
 
-    @property
-    def db_path(self) -> Path:
-        return self.data_dir / "lumira.db"
-
-    @property
-    def log_dir(self) -> Path:
-        return self.data_dir / "logs"
-
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
 
 
-def ensure_data_dirs(settings: Settings) -> None:
+def ensure_data_dirs(settings: StorageSettings) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     settings.log_dir.mkdir(parents=True, exist_ok=True)

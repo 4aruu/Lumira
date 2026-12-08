@@ -74,3 +74,24 @@ def test_cors_origins_empty_rejected(monkeypatch):
     with pytest.raises(ValidationError) as exc:
         Settings(_env_file=None)
     assert "cors_origins" in str(exc.value)
+
+
+@pytest.mark.parametrize("variable", ["SMTP_EMAIL", "SMTP_PASSWORD"])
+def test_empty_smtp_value_rejected(monkeypatch, variable):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv(variable, "")
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert variable.lower() in str(exc.value)
+
+
+def test_env_example_placeholders_fail_validation():
+    from dotenv import dotenv_values
+
+    from core.config import Settings
+
+    example = dotenv_values(Path(__file__).resolve().parents[1] / ".env.example")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{k.lower(): v for k, v in example.items() if v is not None})

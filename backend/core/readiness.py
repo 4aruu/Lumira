@@ -25,8 +25,11 @@ class ReadinessRegistry:
             try:
                 fn()
             except Exception as exc:  # a failing check must never crash the endpoint
-                logger.warning("readiness check failed", extra={"fields": {"check": name}})
-                results[name] = {"ok": False, "error": str(exc)}
+                # Full detail goes to the log only; /api/ready is public, so it gets the type.
+                logger.warning(
+                    "readiness check failed", exc_info=True, extra={"fields": {"check": name}}
+                )
+                results[name] = {"ok": False, "error": type(exc).__name__}
             else:
                 results[name] = {"ok": True}
         return results

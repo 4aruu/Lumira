@@ -5,7 +5,7 @@ import logging
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from core.config import ensure_data_dirs, get_settings
+from core.config import StorageSettings, ensure_data_dirs
 from db.base import Base
 from db.engine import create_db_engine
 
@@ -21,7 +21,7 @@ def _url() -> str | None:
 
 
 def run_migrations_offline() -> None:
-    url = _url() or f"sqlite:///{get_settings().db_path.as_posix()}"
+    url = _url() or f"sqlite:///{StorageSettings().db_path.as_posix()}"
     context.configure(
         url=url, target_metadata=target_metadata, literal_binds=True, render_as_batch=True
     )
@@ -34,9 +34,9 @@ def run_migrations_online() -> None:
     if url:
         engine = create_engine(url, poolclass=pool.NullPool)
     else:
-        settings = get_settings()
-        ensure_data_dirs(settings)
-        engine = create_db_engine(settings.db_path)
+        storage = StorageSettings()  # migrations need only the data dir, not credentials
+        ensure_data_dirs(storage)
+        engine = create_db_engine(storage.db_path)
     try:
         with engine.connect() as connection:
             context.configure(

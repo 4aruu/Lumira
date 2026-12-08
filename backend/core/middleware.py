@@ -1,5 +1,7 @@
 """ASGI middleware that assigns every HTTP request a safe request id."""
 
+import json
+import logging
 import re
 import uuid
 
@@ -7,7 +9,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from core.logging import request_id_var
 
+logger = logging.getLogger(__name__)
+
 _HEADER = b"x-request-id"
+_ERROR_BODY = json.dumps({"detail": "Internal Server Error"}).encode()
 _VALID_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
@@ -33,8 +38,12 @@ class RequestIdMiddleware:
         request_id = _incoming_id(scope) or uuid.uuid4().hex
         token = request_id_var.set(request_id)
 
+        response_started = False
+
         async def send_with_id(message: Message) -> None:
+            nonlocal response_started
             if message["type"] == "http.response.start":
+                response_started = True
                 headers = [(k, v) for k, v in message.get("headers", []) if k.lower() != _HEADER]
                 headers.append((_HEADER, request_id.encode("ascii")))
                 message = {**message, "headers": headers}
@@ -42,5 +51,18 @@ class RequestIdMiddleware:
 
         try:
             await self.app(scope, receive, send_with_id)
+        except Exception:
+            # Logged here, while the request id is still set, so the traceback is correlatable.
+            logger.exception("unhandled error", extra={"fields": {"path": scope.get("path")}})
+            if response_started:
+                raise
+            await send_with_id(
+                {
+                    "type": "http.response.start",
+                    "status": 500,
+                    "headers": [(b"content-type", b"application/json")],
+                }
+            )
+            await send_with_id({"type": "http.response.body", "body": _ERROR_BODY})
         finally:
             request_id_var.reset(token)
