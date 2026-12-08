@@ -1,52 +1,64 @@
-import os
-import sys
+"""Lumira backend entry point: `uvicorn main:app` (run from backend/)."""
 
+import logging
+from pathlib import Path
+
+import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from dotenv import load_dotenv
-import uvicorn
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-
-# Load environment variables
-load_dotenv()
-
-# --- ROUTE IMPORTS ---
-from routes.health import router as health_router
-from routes.chat import router as chat_router
-from routes.files import router as files_router
+from core.config import Settings, ensure_data_dirs, get_settings
+from core.logging import configure_logging
+from core.middleware import RequestIdMiddleware
+from core.readiness import database_check, registry
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
+from routes.chat import router as chat_router
+from routes.files import router as files_router
+from routes.health import router as health_router
 
-app = FastAPI()
+logger = logging.getLogger(__name__)
 
-# --- CORS: Read allowed origins from env (comma-separated) ---
-cors_origins = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:5173,http://localhost:8000"
-).split(",")
+FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[origin.strip() for origin in cors_origins],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-# --- REGISTER ROUTERS ---
-app.include_router(health_router)
-app.include_router(chat_router)
-app.include_router(files_router)
-app.include_router(analytics_router)
-app.include_router(auth_router)
+def create_app(settings: Settings) -> FastAPI:
+    ensure_data_dirs(settings)
+    configure_logging(settings.log_level, settings.log_dir)
 
-# --- SERVE FRONTEND ---
-frontend_path = "../frontend/dist"
-if os.path.exists(frontend_path):
-    print("✅ Frontend Build Found! Serving UI...")
-    app.mount("/", StaticFiles(directory=frontend_path, html=True), name="static")
+    app = FastAPI()
+    # Added first so it wraps CORS: every response, including preflights, gets a request id.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_middleware(RequestIdMiddleware)
+
+    registry.register("database", database_check)
+
+    app.include_router(health_router)
+    app.include_router(chat_router)
+    app.include_router(files_router)
+    app.include_router(analytics_router)
+    app.include_router(auth_router)
+
+    if FRONTEND_DIST.is_dir():
+        logger.info("serving frontend build", extra={"fields": {"path": str(FRONTEND_DIST)}})
+        app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="static")
+    else:
+        logger.info(
+            "frontend build not found; API only", extra={"fields": {"path": str(FRONTEND_DIST)}}
+        )
+
+    return app
+
+
+app = create_app(get_settings())
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # The booth serves visitors on the local network, so bind all interfaces.
+    uvicorn.run(app, host="0.0.0.0", port=8000)  # noqa: S104

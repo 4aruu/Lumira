@@ -9,7 +9,6 @@ target-version = "py313"
 line-length = 100
 # Legacy modules, excluded until the PR that rewrites them removes their entry.
 extend-exclude = [
-    "main.py",                      # PR 1 Task 5 (rewritten as create_app)
     "bot.py",                       # PR 5
     "ingest.py",                    # PR 3
     "analytics.py",                 # PR 6
