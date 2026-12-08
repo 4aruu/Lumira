@@ -82,6 +82,24 @@ One visitor, or one script, can't flood the booth with questions, speech request
 
 ---
 
+### User Story 6 - Ending a project ends every open visitor session (Priority: P2)
+
+Visitors can keep a scanned project open on any device, from anywhere with internet. When the exhibitor deactivates the QR, destroys it, or deletes the project, every open visitor page stops within 30 seconds, even if the visitor isn't asking anything. Any speech stops, and the page shows the same "unavailable" screen a fresh scan would show. A visitor who switches back to a page left in the background sees the change straight away.
+
+**Why this priority**: The exhibitor's control over a project has to reach visitors who are already connected, not only new scans. Otherwise a deactivated project stays usable on phones that are still open.
+
+**Independent Test**: Open the same visitor link on a phone and a laptop. Deactivate the QR in the dashboard. Within 30 seconds both pages show the unavailable screen without any visitor action. Repeat with destroy and with delete.
+
+**Acceptance Scenarios**:
+
+1. **Given** visitors with the project open on several devices, **When** the exhibitor deactivates its QR, **Then** every open page shows the "unavailable" screen within 30 seconds, and any speech stops.
+2. **Given** the same, **When** the exhibitor destroys the QR, **Then** every page shows the "ended" variant of that screen within 30 seconds.
+3. **Given** the same, **When** the exhibitor deletes the project, **Then** every page shows the "not found" screen within 30 seconds.
+4. **Given** a visitor's page is in the background (phone locked, or another tab), **When** they return to it after the project was ended, **Then** the screen updates as soon as the page is visible again.
+5. **Given** the project is still live, **When** the page checks in, **Then** nothing changes for the visitor.
+
+---
+
 ### User Story 5 - Bad input and bad uploads are rejected clearly (Priority: P3)
 
 Oversized or malformed visitor input (very long questions, unknown voice names, huge audio clips) is rejected before it reaches the model or the speech services. An exhibitor uploading a file that isn't really a PDF, is broken, is too large or has more than 300 pages gets a clear reason instead of a silent failure later.
@@ -108,7 +126,9 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
 - **No visitor session:** a visitor's browser sends no session identifier. The per-network ceiling still applies.
 - **Spoofed address:** a request claims a different network address through a forwarding header without coming through the local tunnel. The claim is ignored.
 - **Two codes:** two codes are requested for the same email. Each works on its own until used or expired.
-- **QR deactivated mid-visit:** a visitor is mid-conversation when the QR is deactivated. Their next question gets the "offline" reply.
+- **QR deactivated mid-visit:** a visitor is mid-conversation when the QR is deactivated. An answer already streaming finishes. The page then switches to "unavailable" at its next check-in, and any later question gets the "offline" reply.
+- **Missed check-in:** a visitor's network drops during a check-in. The page keeps its state and tries again at the next interval. A missed check-in never shows the "unavailable" screen on its own.
+- **Reactivated after ending:** a QR is reactivated after visitors saw "unavailable". The visitor rescans or reloads to continue; pages don't resume on their own.
 - **New endpoint:** a new management feature is added in a later change without protection. An automated check fails before it can ship.
 
 ## Requirements *(mandatory)*
@@ -149,6 +169,7 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
   - for conversion: a DOCX without a document body, or a TXT that isn't valid UTF-8
 - **FR-016**: Secrets, sign-in codes and sign-in credentials MUST never appear in logs or error messages.
 - **FR-017**: The previous in-memory sign-in code handling MUST be removed, so only one sign-in implementation exists.
+- **FR-018**: An open visitor page MUST learn its project's current QR state at least every 30 seconds, and immediately when the page becomes visible again. When the state is no longer live (inactive, destroyed or deleted), the page MUST stop speech, stop checking in, and show the same screen a fresh scan would show. A failed check-in MUST NOT end the session.
 
 ### Key Entities
 
@@ -168,6 +189,7 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
 - **SC-005**: The visitor journey (scan, ask by voice, hear the answer) takes the same number of steps as before, and the first words of an answer appear no later than before (within 50 ms).
 - **SC-006**: A flood of 200 questions from one visitor session is cut off after 10 within a minute, while 30 normal visitors sharing one network see no refusals.
 - **SC-007**: Every rejected upload tells the exhibitor the reason in one sentence, and no rejected file reaches the project index.
+- **SC-008**: After an exhibitor deactivates, destroys or deletes a project, 100% of its open visitor pages that are in the foreground show the unavailable screen within 30 seconds, and pages in the background show it as soon as they become visible again.
 
 ## Assumptions
 
@@ -177,6 +199,8 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
 - **No new outbound connections:** the operator sets the exhibitor email list in local configuration. The signing secret is generated automatically on first setup if absent.
 - **Upload limit:** stays at today's 50 MB rather than the design's 25 MB, so no upload that works today starts failing.
 - **Visitor session id:** the existing visit-tracking session identifier is reused for fair-use counting.
+- **Live session end:** it reuses the page's existing 30-second visit check-in, so it adds no new kind of connection. Clearing analytics doesn't end visitor sessions; only QR or project changes do.
+- **Added scope:** User Story 6 was added on 2026-12-08 at the user's request, after the spec was first approved.
 - **Out of scope:**
   - multi-device sign-out and refresh of sign-ins
   - CAPTCHA

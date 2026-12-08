@@ -225,7 +225,37 @@ description: "Task list for Security Hardening (PR 2)"
 
 ---
 
-## Phase 7: User Story 5 - Bad input and bad uploads are rejected clearly (Priority: P3)
+## Phase 7: User Story 6 - Ending a project ends every open visitor session (Priority: P2)
+
+**Goal**: the visitor heartbeat returns the project's QR state, and every open page ends its session within 30 s, or as soon as it's visible again.
+
+**Independent Test**: spec US6, `test_live_session.py`, and quickstart step 4b on two devices.
+
+### Tests for User Story 6 ⚠️
+
+- [ ] T039 [P] [US6] Write failing tests in `backend/tests/test_live_session.py`:
+  - `POST /api/analytics/session/heartbeat` with `SessionHeartbeatRequest.project` (data-model.md) returns `{"status":"ok","qr_state":...}` for each row of the data-model heartbeat table: `active`, `inactive`, `destroyed`, and `missing` for a nonexistent file
+  - a missing `project` → 422
+  - the state follows a toggle, a destroy and a delete made through the protected routes (with `auth_headers()`) between two heartbeats
+  - stub `analytics.heartbeat_session` and point the dataset dir at `tmp_path`
+
+### Implementation for User Story 6
+
+- [ ] T040 [US6] Add `project` to `SessionHeartbeatRequest` in `backend/models/schemas.py`, per data-model.md `SessionHeartbeatRequest.project`.
+- [ ] T041 [US6] In `backend/routes/analytics_routes.py`, return `qr_state` from the heartbeat, computed by a shared helper `project_qr_state(filename) -> str` added to `backend/routes/files.py`. It reuses `_sanitize_filename`, the dataset check and `_get_qr_state`, and also backs `/exists` so the two can't drift. T039 passes.
+- [ ] T042 [US6] In `frontend/src/App.jsx`:
+  - the heartbeat sends `project`
+  - extract `endVisitorSession(state)`: `stopEverything()`, clear the heartbeat interval, then `setErrorProject`, `setErrorReason` and the view (`qr-unavailable` for `inactive`/`destroyed`, `error` for `missing`)
+  - call it when a heartbeat returns anything but `active`
+  - add a `visibilitychange` listener that sends a heartbeat when `document.visibilityState === 'visible'`
+  - ignore network errors and non-2xx responses
+  - `npm run build`, then run quickstart step 4b in the browser pane plus a phone through the tunnel
+
+**Checkpoint**: deactivating, destroying or deleting a project ends it on every open device.
+
+---
+
+## Phase 8: User Story 5 - Bad input and bad uploads are rejected clearly (Priority: P3)
 
 **Goal**: explicit validation of public input, body-size limits, and upload content checks.
 
@@ -233,17 +263,17 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T039 [P] [US5] Write failing tests in `backend/tests/test_input_validation.py`, with boundary pairs (at the limit passes, one over fails with 422):
+- [ ] T043 [P] [US5] Write failing tests in `backend/tests/test_input_validation.py`, with boundary pairs (at the limit passes, one over fails with 422):
   - `ChatRequest.message` (1,000 characters, after stripping; blank fails), `ChatRequest.active_file`, `ChatRequest.session_id`
   - `SessionStartRequest.session_id`/`project`, `SessionHeartbeatRequest.session_id`
   - speak query `text` and `voice` (data-model.md, `GET /api/speak`): an unknown voice → 422
   - stt: an empty upload → 400
-- [ ] T040 [P] [US5] Write failing tests in `backend/tests/test_body_limit.py` against a minimal app wrapped in `BodyLimitMiddleware`:
+- [ ] T044 [P] [US5] Write failing tests in `backend/tests/test_body_limit.py` against a minimal app wrapped in `BodyLimitMiddleware`:
   - a `Content-Length` over the path's limit → 413 before the handler runs (assert the handler was not called)
   - a chunked body over the limit → 413
   - at the limit → passes
   - the per-path limits in the contracts body-size table, using `Settings.max_upload_mb` (data-model.md)
-- [ ] T041 [P] [US5] Write failing tests in `backend/tests/test_upload_validation.py`, generating fixtures with pypdf in `tmp_path` and stubbing ingestion and the dataset directory:
+- [ ] T045 [P] [US5] Write failing tests in `backend/tests/test_upload_validation.py`, generating fixtures with pypdf in `tmp_path` and stubbing ingestion and the dataset directory:
   - a text file named `.pdf` → 400 "not a valid PDF"
   - a truncated PDF → 400 "not a valid PDF"
   - a 301-page PDF → 400 "more than 300 pages"
@@ -252,27 +282,27 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Implementation for User Story 5
 
-- [ ] T042 [US5] Update `backend/models/schemas.py` per data-model.md (`ChatRequest.message`, `ChatRequest.active_file`, `ChatRequest.session_id`, `SessionStartRequest.session_id`, `SessionStartRequest.project`, `SessionHeartbeatRequest.session_id`). In `backend/routes/chat.py`, validate the speak `text` with `Query(min_length=1, max_length=1000)` after stripping, `voice` against `VOICE_MAP` keys, and reject an empty stt upload with 400. T039 passes.
-- [ ] T043 [US5] Implement `backend/core/bodylimit.py` (`BodyLimitMiddleware`, a pure ASGI middleware) per research R7, and add it in `backend/main.py` inside `RequestIdMiddleware`, so 413 responses carry a request id. T040 passes.
-- [ ] T044 [US5] In `backend/routes/files.py`, replace the `MAX_FILE_SIZE_MB` constant with `Settings.max_upload_mb` (data-model.md) and add the content checks for upload and convert per research R7. Keep the filename sanitization and duplicate check. T041 passes.
+- [ ] T046 [US5] Update `backend/models/schemas.py` per data-model.md (`ChatRequest.message`, `ChatRequest.active_file`, `ChatRequest.session_id`, `SessionStartRequest.session_id`, `SessionStartRequest.project`, `SessionHeartbeatRequest.session_id`). In `backend/routes/chat.py`, validate the speak `text` with `Query(min_length=1, max_length=1000)` after stripping, `voice` against `VOICE_MAP` keys, and reject an empty stt upload with 400. T043 passes.
+- [ ] T047 [US5] Implement `backend/core/bodylimit.py` (`BodyLimitMiddleware`, a pure ASGI middleware) per research R7, and add it in `backend/main.py` inside `RequestIdMiddleware`, so 413 responses carry a request id. T044 passes.
+- [ ] T048 [US5] In `backend/routes/files.py`, replace the `MAX_FILE_SIZE_MB` constant with `Settings.max_upload_mb` (data-model.md) and add the content checks for upload and convert per research R7. Keep the filename sanitization and duplicate check. T045 passes.
 
-**Checkpoint**: all five stories work independently, and the full suite is green.
+**Checkpoint**: all six stories work independently, and the full suite is green.
 
 ---
 
-## Phase 8: Polish & Cross-Cutting Concerns
+## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T045 [P] Update `backend/.env.example`:
+- [ ] T049 [P] Update `backend/.env.example`:
   - `JWT_SECRET=` and `EXHIBITOR_EMAILS=` as required blanks with comments
   - commented optional lines for `MAX_UPLOAD_MB`, `STT_ENABLED` and the `RATE_LIMIT_*` settings
   - extend the T003 placeholder test so blank values fail
-- [ ] T046 [P] Update `scripts/setup.ps1`:
+- [ ] T050 [P] Update `scripts/setup.ps1`:
   - generate `JWT_SECRET` with Python `secrets.token_urlsafe(48)` and append it to `backend/.env` only if no `JWT_SECRET=` line has a value
   - print a warning naming `EXHIBITOR_EMAILS` if it's missing or blank
   - run it twice and confirm the second run changes nothing
-- [ ] T047 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
-- [ ] T048 Run quickstart.md end to end (steps 1–8), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
-- [ ] T049 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
+- [ ] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
+- [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
+- [ ] T053 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
 
 ---
 
@@ -285,8 +315,9 @@ description: "Task list for Security Hardening (PR 2)"
 - **US2 (4)** needs phase 2 (`optional_exhibitor`). It's independent of US1's routes, so it can run alongside US1 after T009.
 - **US3 (5)** needs US1, because the frontend needs real tokens.
 - **US4 (6)** needs phase 2. It touches the same route files as US1, US2 and US5, so run it after US1 and US2 to avoid conflicting edits.
-- **US5 (7)** needs phase 2. It shares `routes/files.py` and `routes/chat.py` with the stories before it, so run it after US4.
-- **Polish (8)** comes after all stories.
+- **US6 (7)** needs US1 (protected QR routes in its tests) and US3 (`apiFetch` in `App.jsx`). It edits `analytics_routes.py`, `files.py` and `App.jsx`, so run it after US4.
+- **US5 (8)** needs phase 2. It shares `routes/files.py` and `routes/chat.py` with the stories before it, so run it after US6.
+- **Polish (9)** comes after all stories.
 
 ### Within each story
 
@@ -298,8 +329,8 @@ Tests are written first and must fail. Then models, services, routes, and the fr
 - **Foundational**: T008 runs alongside T005–T007.
 - **US1**: T011, T012, T013 and T014 (all new test files) run in parallel.
 - **US3**: T030 and T031 run alongside each other after T027.
-- **US5**: T039, T040 and T041 run in parallel.
-- **Polish**: T045 and T046 run in parallel.
+- **US5**: T043, T044 and T045 run in parallel.
+- **Polish**: T049 and T050 run in parallel.
 
 ## Parallel example: User Story 1
 
@@ -316,11 +347,11 @@ Task: "T014 protected-route tests in backend/tests/test_admin_auth.py"
 
 1. Phases 1 and 2.
 2. Phase 3 (US1). The admin API is closed. **Stop and validate**: run quickstart step 2 and the route-table test.
-3. The current frontend can't reach the dashboard until US3, so don't demo or merge an MVP-only state. The PR ships with all five stories.
+3. The current frontend can't reach the dashboard until US3, so don't demo or merge an MVP-only state. The PR ships with all six stories.
 
 ### Incremental delivery within this PR
 
-US1 → US2 (closes the QR bypass) → US3 (restores the dashboard) → US4 (fair use) → US5 (validation) → Polish. Each checkpoint leaves the suite green.
+US1 → US2 (closes the QR bypass) → US3 (restores the dashboard) → US4 (fair use) → US6 (live session end) → US5 (validation) → Polish. Each checkpoint leaves the suite green.
 
 ## Notes
 

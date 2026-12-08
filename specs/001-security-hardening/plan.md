@@ -14,6 +14,7 @@ Make the backend enforce what the exhibitor login only implies today:
 - **Input checks**: request models get explicit validation. A body-size middleware and content checks harden uploads.
 - **Frontend**: a small `api.js` adds the token and session headers, and handles 401 and 429.
 - **Testability**: Whisper loading moves out of import time, so tests and CI can build the real app.
+- **Live session end (US6)**: the visitor page's existing 30-second visit check-in now sends the project it's viewing and gets that project's current QR state back. The page also checks in as soon as it becomes visible again. Any state other than `active` stops speech and shows the same unavailable screen a fresh scan would show (research R11).
 
 ## Technical Context
 
@@ -93,7 +94,7 @@ backend/
 ├── routes/
 │   ├── auth_routes.py       # REWRITE: generic generate (background email), verify → token
 │   ├── files.py             # MODIFY: require_exhibitor on admin routes; upload/convert content checks; limits on /exists
-│   ├── analytics_routes.py  # MODIFY: require_exhibitor on read/clear; limits on session start/heartbeat
+│   ├── analytics_routes.py  # MODIFY: require_exhibitor on read/clear; limits on session start/heartbeat; heartbeat returns qr_state (US6)
 │   └── chat.py              # MODIFY: optional_exhibitor project rules; limits; stt size; speak validation
 ├── models/schemas.py        # MODIFY: validated request models
 ├── auth.py                  # DELETE
@@ -113,12 +114,13 @@ backend/
     ├── test_rate_limits.py      # NEW: stacked limits proven first; session vs IP; X-Forwarded-For trust; Retry-After
     ├── test_input_validation.py # NEW: boundary tests for chat/speak/stt/analytics/otp bodies
     ├── test_body_limit.py       # NEW: Content-Length and chunked bodies over the limit → 413
+    ├── test_live_session.py     # NEW: heartbeat returns active/inactive/destroyed/missing for the posted project
     ├── test_upload_validation.py # NEW: magic bytes, unreadable, >300 pages, docx/txt checks
     └── test_db.py               # MODIFY: migrations reach 0002 and create otps
 
 frontend/src/
 ├── api.js                   # NEW: apiFetch, token storage, session id, expiry hook
-├── App.jsx                  # MODIFY: use apiFetch; no admin fetch for visitors; 401 → login message; 429 → friendly spoken reply
+├── App.jsx                  # MODIFY: use apiFetch; no admin fetch for visitors; 401 → login message; 429 → friendly spoken reply; heartbeat qr_state + visibilitychange → unavailable screen (US6)
 ├── components/ExhibitorLogin.jsx  # MODIFY: store token; generic "if registered" text; expiry message prop
 ├── components/Dashboard.jsx       # MODIFY: convert via apiFetch(auth)
 └── hooks/useAudio.js        # MODIFY: speak via apiFetch (session header)
@@ -141,8 +143,9 @@ The phases follow the spec's priorities, and each is independently testable:
 3. **US2 (P1)**: chat access matrix.
 4. **US3 (P2)**: `frontend/src/api.js` and the App/Login/Dashboard/useAudio changes; browser verification per quickstart steps 3–4 and 7.
 5. **US4 (P2)**: limiter, with a stacked-limits proof test first, then route limits, the 429 handler, and the frontend friendly reply.
-6. **US5 (P3)**: request validation, body-size middleware, upload content checks.
-7. **Polish**:
+6. **US6 (P2)**: the heartbeat returns `qr_state`; the frontend checks in on an interval and on `visibilitychange`, and ends the session; browser check on two devices (quickstart step 4b).
+7. **US5 (P3)**: request validation, body-size middleware, upload content checks.
+8. **Polish**:
    - `.env.example` and `setup.ps1`
    - narrow the ruff excludes
    - full quickstart run, including the tunnel check

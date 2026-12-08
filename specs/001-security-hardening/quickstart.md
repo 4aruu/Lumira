@@ -78,6 +78,19 @@ Expected: `401`. Analytics are untouched.
 
    Expected: chat and voice work as before, with no console errors and no requests to `/api/files` or `/api/analytics` in the network tab.
 
+## 4b. Ending a project ends open sessions (US6)
+
+1. Open the same visitor link on a phone (through the tunnel) and on the laptop, and ask one question on each.
+2. In the dashboard, deactivate the project's QR. Don't touch either visitor page.
+
+   Expected: within 30 seconds both pages show the "unavailable" screen, and any speech stops.
+3. Reactivate the QR, reload both pages, then lock the phone. Destroy the QR, wait 40 seconds, and unlock the phone.
+
+   Expected: the "ended" screen appears as soon as the page is visible.
+4. Regenerate the QR (it becomes inactive), activate it again, and reload. Then delete the project.
+
+   Expected: both pages show "not found" within 30 seconds.
+
 ## 5. Rate limiting
 
 1. Send 11 chat messages within a minute from one visitor tab.

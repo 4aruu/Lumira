@@ -99,7 +99,21 @@ Validation: `^[A-Za-z0-9_-]{1,64}$`.
 | `SessionStartRequest` | `session_id` | session-id pattern |
 | | `project` | 1–255 characters |
 | `SessionHeartbeatRequest` | `session_id` | session-id pattern |
+| | `project` | **new**, required, 1–255 characters (US6) |
 
 `GET /api/speak` query parameters:
 - `text`: stripped, 1–1,000 characters.
 - `voice`: optional; must be a key of `services.tts_service.VOICE_MAP`. Today an unknown voice silently falls back to the default; from now on it is rejected.
+
+## Heartbeat response (US6)
+
+`POST /api/analytics/session/heartbeat` returns `{"status": "ok", "qr_state": <state>}`. `<state>` is one of:
+
+| Value | When |
+|---|---|
+| `active` | The dataset file exists and its QR state is `active` |
+| `inactive` | The dataset exists and its QR state is `inactive` |
+| `destroyed` | The dataset exists and its QR state is `destroyed` |
+| `missing` | No dataset file with that (sanitized) name |
+
+Nothing is stored. The state is read from the same source as `/api/files/{filename}/exists`.

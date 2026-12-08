@@ -130,3 +130,17 @@ Phase 0 output for [plan.md](plan.md). Every decision below was checked against 
   - **Linted from now on**: `auth.py` is deleted; `routes/auth_routes.py` and `models/` are rewritten under lint.
   - **Still excluded, as files rather than whole folders**: `services/stt_service.py` and `services/tts_service.py`. The new `services/otp.py` and `services/email.py` are therefore linted.
   - **Unchanged**: `routes/chat.py`, `routes/files.py` and `routes/analytics_routes.py` stay excluded, because their owning PRs (3, 5, 6) rewrite them. PR 2 makes only small, tested edits to them.
+
+## R11. Ending open visitor sessions (US6)
+
+- **Decision**: reuse `POST /api/analytics/session/heartbeat`, which the visitor page already sends every 30 s.
+  - The body gains `project`, the file the page is showing.
+  - The response gains `qr_state`: `"active" | "inactive" | "destroyed" | "missing"`, from the same `_get_qr_state` and dataset-existence logic that `/api/files/{f}/exists` uses.
+  - The frontend also sends a heartbeat on `visibilitychange` when the page becomes visible.
+  - On any value other than `active` it stops audio, aborts in-flight requests, clears the interval, and shows the existing `QrUnavailable` view (`inactive`/`destroyed`) or the not-found view (`missing`).
+  - A network error or non-2xx response is ignored until the next tick, so a dropped connection never ends a session.
+- **Why the client names the project**: the server could look the project up from the analytics `sessions` table instead, but then clearing analytics would end every visitor session. That table is also legacy code that PR 6 rewrites. The state is already public through `/exists`, so letting the client name its project leaks nothing new.
+- **Why visibilitychange**: mobile browsers throttle or pause timers in background tabs and on locked phones. Checking in when the page becomes visible again catches up straight away (spec US6 scenario 4).
+- **Alternatives considered**:
+  - Server-sent events or a WebSocket push: instant, but a long-lived connection per visitor through the tunnel. That's a new connection type to keep alive on flaky phone networks, for a 30-second requirement.
+  - Polling `/exists` separately: a second timer and a second request when one already exists.

@@ -23,7 +23,7 @@ Phase 1 output for [plan.md](plan.md). This is the full classification of `/api/
 | POST | `/api/stt` | `10/minute` / `120/minute` | Audio at most 10 MB, not empty |
 | GET | `/api/speak` | `60/minute` / `600/minute` | `text` 1–1,000 characters; `voice` must be known |
 | POST | `/api/analytics/session/start` | `10/minute` / `300/minute` | Validated body |
-| POST | `/api/analytics/session/heartbeat` | `10/minute` / `300/minute` | Validated body |
+| POST | `/api/analytics/session/heartbeat` | `10/minute` / `300/minute` | Validated body; now requires `project` and returns `qr_state` (US6, below) |
 
 All non-`/api` paths (the frontend static files) are public and unchanged.
 
@@ -85,6 +85,17 @@ Request: `{"message": "...", "active_file": "X.pdf" | null, "session_id": "s_...
 | Exhibitor | QR any state | `200` streamed answer |
 
 An **invalid** token sent to `/api/chat` is treated as a visitor. It isn't rejected outright, so a stale dashboard token never breaks a visitor-style chat.
+
+### `POST /api/analytics/session/heartbeat` (US6)
+
+Request: `{"session_id": "s_...", "project": "Buspingdataset.pdf"}`
+
+Response `200`: `{"status": "ok", "qr_state": "active" | "inactive" | "destroyed" | "missing"}`
+
+Frontend behaviour:
+- Send every 30 s, and on `visibilitychange` when the page becomes visible.
+- Any value other than `active` ends the session: stop audio, abort requests, stop the timer, then show `QrUnavailable` (`inactive`/`destroyed`) or the not-found view (`missing`).
+- A network failure or non-2xx response is ignored.
 
 ## Body size limits (enforced before parsing)
 
