@@ -23,9 +23,11 @@ def _proof_app():
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+    # The innermost decorator is checked first, and slowapi stops at the first refusal:
+    # session innermost means a session-refused request never charges the IP bucket.
     @app.get("/x")
-    @limiter.limit("2/minute", key_func=by_session)
     @limiter.limit("5/minute")
+    @limiter.limit("2/minute", key_func=by_session)
     def x(request: Request):
         return {"ok": True}
 
@@ -38,9 +40,9 @@ def test_stacked_limits_each_trip_independently():
     assert [client.get("/x", headers=a).status_code for _ in range(3)] == [200, 200, 429]
     assert client.get("/x", headers={"X-Session-ID": "b"}).status_code == 200  # same IP
     codes = [client.get("/x", headers={"X-Session-ID": f"n{i}"}).status_code for i in range(3)]
-    # slowapi counts a refused request against every limit, so the IP bucket already holds
-    # a, a, a(refused), b = 4 of 5: n0 is the 5th, n1 trips the IP limit.
-    assert codes == [200, 429, 429]
+    # a, a and b charged the IP bucket (3 of 5); the session-refused third "a" did not.
+    # n0 and n1 are the 4th and 5th, n2 trips the IP limit.
+    assert codes == [200, 200, 429]
 
 
 # --- T034: the real app ---
@@ -88,6 +90,46 @@ def test_malformed_session_header_falls_back_to_ip_limit(client, chat_stub, monk
     _limits(monkeypatch, RATE_LIMIT_CHAT_SESSION="1/minute", RATE_LIMIT_CHAT_IP="3/minute")
     codes = [_chat(client, "bad id!").status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]
+
+
+def test_flooding_session_does_not_use_up_the_ip_bucket(client, chat_stub, monkeypatch):
+    # SC-006: one session's refused flood must not lock out other visitors on the same IP.
+    _limits(monkeypatch, RATE_LIMIT_CHAT_SESSION="2/minute", RATE_LIMIT_CHAT_IP="5/minute")
+    flood = [_chat(client, "s_1_flood").status_code for _ in range(20)]
+    assert flood == [200, 200] + [429] * 18
+    others = [_chat(client, f"s_{i}_other").status_code for i in range(2, 5)]
+    assert others == [200, 200, 200]
+
+
+@pytest.mark.parametrize(
+    ("env", "method", "path", "kwargs"),
+    [
+        ("RATE_LIMIT_SPEAK", "GET", "/api/speak", {"params": {"text": "hi"}}),
+        ("RATE_LIMIT_STT", "POST", "/api/stt", {"files": {"file": ("a.webm", b"x")}}),
+        (
+            "RATE_LIMIT_VISIT",
+            "POST",
+            "/api/analytics/session/start",
+            {"json": {"session_id": "s_1_aaaaaa", "project": "P.pdf"}},
+        ),
+    ],
+)
+def test_session_refusals_do_not_charge_ip_on_other_routes(
+    client, monkeypatch, env, method, path, kwargs
+):
+    import analytics
+    from routes import chat as chat_module
+
+    async def fake_speak(text, voice=None):
+        return {"ok": True}
+
+    monkeypatch.setattr(chat_module, "tts_speak", fake_speak)
+    monkeypatch.setattr(analytics, "start_session", lambda *a, **k: None)
+    _limits(monkeypatch, **{f"{env}_SESSION": "1/minute", f"{env}_IP": "3/minute"})
+    for _ in range(5):
+        client.request(method, path, headers={"X-Session-ID": "s_9_flood"}, **kwargs)
+    other = client.request(method, path, headers={"X-Session-ID": "s_9_other"}, **kwargs)
+    assert other.status_code != 429
 
 
 def test_many_sessions_trip_the_ip_limit(client, chat_stub, monkeypatch):

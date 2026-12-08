@@ -58,7 +58,7 @@ Phase 0 output for [plan.md](plan.md). Every decision below was checked against 
   - **`session_key(request)`**: `"s:" + X-Session-ID`.
   - **When the header is missing or malformed**: the session limit is skipped with `exempt_when`, and the per-IP limit still applies.
 - **Why these settings**:
-  - **Two decorators per route**: each public route gets a session limit and an IP limit, each with its own `key_func`. slowapi evaluates every limit registered for a route. The first task proves this with a test before anything relies on it.
+  - **Two decorators per route**: each public route gets a session limit and an IP limit, each with its own `key_func`. slowapi checks the limits in registration order (innermost decorator first), charges each one it passes, and stops at the first refusal. The session limit is therefore the innermost decorator, so a session-refused request never uses up the shared per-IP bucket (SC-006). The first task proves this with a test before anything relies on it.
   - **`key_style="endpoint"`**: the default `"url"` style would give every `/api/files/{name}/exists` URL its own bucket.
   - **`headers_enabled=False`**: with headers on, slowapi has to inject them into the response. Routes that return a dict would then need an extra `response: Response` parameter. The custom 429 handler sets `Retry-After` from `exc.limit.limit.get_expiry()` instead.
   - **`request: Request` parameter**: slowapi needs one on every decorated route. The legacy handlers in `routes/chat.py`, `routes/files.py` and `routes/analytics_routes.py` gain it.

@@ -17,16 +17,16 @@ _DATASET_DIR = os.path.join(_BASE_DIR, "Dataset")
 
 
 @router.post("/api/analytics/session/start")
-@session_limit("rate_limit_visit_session")
 @ip_limit("rate_limit_visit_ip")
+@session_limit("rate_limit_visit_session")
 def analytics_session_start(request: Request, body: SessionStartRequest):
     analytics.start_session(body.session_id, body.project)
     return {"status": "ok"}
 
 
 @router.post("/api/analytics/session/heartbeat")
-@session_limit("rate_limit_visit_session")
 @ip_limit("rate_limit_visit_ip")
+@session_limit("rate_limit_visit_session")
 def analytics_session_heartbeat(request: Request, body: SessionHeartbeatRequest):
     analytics.heartbeat_session(body.session_id)
     # US6: the page ends its session when this is anything but "active".

@@ -41,8 +41,8 @@ def _dataset_exists(filename: str) -> bool:
 
 
 @router.post("/api/stt")
-@session_limit("rate_limit_stt_session")
 @ip_limit("rate_limit_stt_ip")
+@session_limit("rate_limit_stt_session")
 async def speech_to_text(request: Request, file: UploadFile = File(...)):
     if not file.size:
         raise HTTPException(400, "Audio file is empty.")
@@ -84,15 +84,15 @@ async def speech_to_text(request: Request, file: UploadFile = File(...)):
 
 
 @router.get("/api/speak")
-@session_limit("rate_limit_speak_session")
 @ip_limit("rate_limit_speak_ip")
+@session_limit("rate_limit_speak_session")
 async def speak(request: Request, text: SpeakText, voice: VoiceName | None = None):
     return await tts_speak(text, voice)
 
 
 @router.post("/api/chat")
-@session_limit("rate_limit_chat_session")
 @ip_limit("rate_limit_chat_ip")
+@session_limit("rate_limit_chat_session")
 async def chat_endpoint(
     request: Request,
     body: ChatRequest,
