@@ -4,8 +4,9 @@ import shutil
 import json
 import tempfile
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
 
+from core.ratelimit import ip_limit
 from core.security import require_exhibitor
 from langchain_chroma import Chroma
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
@@ -96,7 +97,8 @@ def _sanitize_filename(filename: str) -> str:
 
 
 @router.get("/api/files/{filename}/exists")
-def check_file_exists(filename: str):
+@ip_limit("rate_limit_exists_ip")
+def check_file_exists(request: Request, filename: str):
     """Check if a dataset file exists and return its QR lifecycle state."""
     upload_dir = _get_upload_dir()
     safe_name = _sanitize_filename(filename)

@@ -1,7 +1,8 @@
 import os
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
+from core.ratelimit import ip_limit, session_limit
 from core.security import require_exhibitor
 
 from models.schemas import SessionStartRequest, SessionHeartbeatRequest
@@ -15,14 +16,18 @@ _DATASET_DIR = os.path.join(_BASE_DIR, "Dataset")
 
 
 @router.post("/api/analytics/session/start")
-def analytics_session_start(request: SessionStartRequest):
-    analytics.start_session(request.session_id, request.project)
+@session_limit("rate_limit_visit_session")
+@ip_limit("rate_limit_visit_ip")
+def analytics_session_start(request: Request, body: SessionStartRequest):
+    analytics.start_session(body.session_id, body.project)
     return {"status": "ok"}
 
 
 @router.post("/api/analytics/session/heartbeat")
-def analytics_session_heartbeat(request: SessionHeartbeatRequest):
-    analytics.heartbeat_session(request.session_id)
+@session_limit("rate_limit_visit_session")
+@ip_limit("rate_limit_visit_ip")
+def analytics_session_heartbeat(request: Request, body: SessionHeartbeatRequest):
+    analytics.heartbeat_session(body.session_id)
     return {"status": "ok"}
 
 

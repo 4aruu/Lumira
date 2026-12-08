@@ -2,10 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import sessionmaker
 
 from core.config import Settings, get_settings
+from core.ratelimit import ip_limit
 from core.security import TOKEN_LIFETIME, create_access_token
 from db.engine import get_engine
 from models.schemas import OTPGenerateRequest, OTPVerifyRequest
@@ -26,15 +27,17 @@ def get_email_service() -> EmailService:
 
 
 @router.post("/api/auth/otp/generate")
+@ip_limit("rate_limit_otp_generate_ip")
 def generate_otp(
-    request: OTPGenerateRequest,
+    request: Request,
+    body: OTPGenerateRequest,
     background_tasks: BackgroundTasks,
     otps: Annotated[OtpService, Depends(get_otp_service)],
     email_service: Annotated[EmailService, Depends(get_email_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
     try:
-        otp_id, code = otps.issue(request.email)
+        otp_id, code = otps.issue(body.email)
     except TooManyRequests:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -42,19 +45,21 @@ def generate_otp(
             headers={"Retry-After": str(int(EMAIL_WINDOW.total_seconds()))},
         ) from None
     # Sent after the response, and only to listed emails; the response is identical either way.
-    if request.email in settings.exhibitor_emails:
-        background_tasks.add_task(email_service.send_otp, request.email, code)
+    if body.email in settings.exhibitor_emails:
+        background_tasks.add_task(email_service.send_otp, body.email, code)
     return {"success": True, "message": GENERIC_MESSAGE, "session_id": otp_id}
 
 
 @router.post("/api/auth/otp/verify")
+@ip_limit("rate_limit_otp_verify_ip")
 def verify_otp(
-    request: OTPVerifyRequest,
+    request: Request,
+    body: OTPVerifyRequest,
     otps: Annotated[OtpService, Depends(get_otp_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
     try:
-        email = otps.verify(request.session_id, request.otp)
+        email = otps.verify(body.session_id, body.otp)
     except InvalidCode:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired code") from None
     return {

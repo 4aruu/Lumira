@@ -2,9 +2,10 @@ import os
 import shutil
 import random
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
 from fastapi.responses import StreamingResponse
 
+from core.ratelimit import ip_limit, session_limit
 from core.security import optional_exhibitor
 from models.schemas import ChatRequest
 from services import stt_service
@@ -27,7 +28,9 @@ def _dataset_exists(filename: str) -> bool:
 
 
 @router.post("/api/stt")
-async def speech_to_text(file: UploadFile = File(...)):
+@session_limit("rate_limit_stt_session")
+@ip_limit("rate_limit_stt_ip")
+async def speech_to_text(request: Request, file: UploadFile = File(...)):
     stt_model = stt_service.stt_model  # read at request time: loaded at app startup
     if not stt_model: raise HTTPException(503, "STT Offline")
 
@@ -64,39 +67,44 @@ async def speech_to_text(file: UploadFile = File(...)):
 
 
 @router.get("/api/speak")
-async def speak(text: str, voice: str | None = None):
+@session_limit("rate_limit_speak_session")
+@ip_limit("rate_limit_speak_ip")
+async def speak(request: Request, text: str, voice: str | None = None):
     return await tts_speak(text, voice)
 
 
 @router.post("/api/chat")
+@session_limit("rate_limit_chat_session")
+@ip_limit("rate_limit_chat_ip")
 async def chat_endpoint(
-    request: ChatRequest,
+    request: Request,
+    body: ChatRequest,
     background_tasks: BackgroundTasks,
     exhibitor: str | None = Depends(optional_exhibitor),
 ):
     # --- All-projects chat is for signed-in exhibitors only (an invalid token = visitor) ---
-    if not request.active_file and exhibitor is None:
+    if not body.active_file and exhibitor is None:
         raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
 
     # --- Validate dataset still exists ---
-    if request.active_file and not _dataset_exists(request.active_file):
+    if body.active_file and not _dataset_exists(body.active_file):
         raise HTTPException(
             404,
-            f"Dataset \"{request.active_file}\" no longer exists. It may have been deleted."
+            f"Dataset \"{body.active_file}\" no longer exists. It may have been deleted."
         )
 
     # --- Check QR is active (exhibitor hasn't disabled it); exhibitors may test any state ---
-    if request.active_file and exhibitor is None and not _is_qr_active(request.active_file):
+    if body.active_file and exhibitor is None and not _is_qr_active(body.active_file):
         raise HTTPException(
             403,
             "This project's QR has been deactivated by the exhibitor. The bot is currently offline for this project."
         )
 
     # Log user message in background (non-blocking)
-    if request.active_file:
-        background_tasks.add_task(analytics.log_message, request.session_id, request.active_file, "user")
-        background_tasks.add_task(analytics.log_message, request.session_id, request.active_file, "ai")
+    if body.active_file:
+        background_tasks.add_task(analytics.log_message, body.session_id, body.active_file, "user")
+        background_tasks.add_task(analytics.log_message, body.session_id, body.active_file, "ai")
     return StreamingResponse(
-        ask_lumira(request.message, request.active_file, session_id=request.session_id),
+        ask_lumira(body.message, body.active_file, session_id=body.session_id),
         media_type="text/plain"
     )

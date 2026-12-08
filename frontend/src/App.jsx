@@ -260,6 +260,11 @@ export default function App() {
         signal: controller.signal
       });
       clearTimeout(timeout);
+      if (res.status === 429) {
+        setIsLoading(false);
+        showToast("You're asking quickly. Give me a few seconds and try again.");
+        return;
+      }
       if (!res.ok) {
         const errorText = await res.text();
         console.error(`STT failed (${res.status}):`, errorText);
@@ -317,6 +322,14 @@ export default function App() {
         }),
         signal: signal
       });
+
+      // --- Fair-use limit: answer kindly and say it out loud ---
+      if (response.status === 429) {
+        const slowDown = "You're asking quickly. Give me a few seconds and try again.";
+        setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: slowDown } : msg));
+        speakText(slowDown);
+        return;
+      }
 
       // --- Handle dataset-deleted-mid-conversation ---
       if (response.status === 404) {

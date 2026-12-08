@@ -9,10 +9,12 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from slowapi.errors import RateLimitExceeded
 
 from core.config import Settings, ensure_data_dirs, get_settings
 from core.logging import configure_logging
 from core.middleware import RequestIdMiddleware
+from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
@@ -38,6 +40,8 @@ def create_app(settings: Settings) -> FastAPI:
         yield
 
     app = FastAPI(lifespan=lifespan)
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
     # Added first so it wraps CORS: every response, including preflights, gets a request id.
     app.add_middleware(
         CORSMiddleware,
@@ -72,4 +76,12 @@ app = create_app(get_settings())
 if __name__ == "__main__":
     # The booth serves visitors on the local network, so bind all interfaces.
     # log_config=None keeps the JSON logging set up by create_app.
-    uvicorn.run(app, host="0.0.0.0", port=8000, log_config=None)  # noqa: S104
+    # proxy headers are trusted only from the local tunnel client (research R6).
+    uvicorn.run(
+        app,
+        host="0.0.0.0",  # noqa: S104
+        port=8000,
+        log_config=None,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1",
+    )

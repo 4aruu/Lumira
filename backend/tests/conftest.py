@@ -111,3 +111,13 @@ def auth_headers(make_token: Callable[..., str]) -> Callable[..., dict[str, str]
         return {"Authorization": f"Bearer {make_token(email)}"}
 
     return _headers
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits() -> Iterator[None]:
+    """Rate-limit counters live in process memory; start every test from zero."""
+    from core.ratelimit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()

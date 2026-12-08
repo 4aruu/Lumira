@@ -202,12 +202,12 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T033 [US4] **Proof test first** (plan risk 1): in `backend/tests/test_rate_limits.py`, build a tiny FastAPI app with one route carrying two stacked `@limiter.limit` decorators with different `key_func`s (session and IP). Assert that each limit trips on its own:
+- [X] T033 [US4] **Proof test first** (plan risk 1): in `backend/tests/test_rate_limits.py`, build a tiny FastAPI app with one route carrying two stacked `@limiter.limit` decorators with different `key_func`s (session and IP). Assert that each limit trips on its own:
   - session A is blocked after N requests while session B on the same IP continues
   - many sessions trip the IP limit
 
   If it fails, choose the fallback in plan Risks, record a ruling in the ledger and the PR description, and continue.
-- [ ] T034 [P] [US4] Write failing tests in `backend/tests/test_rate_limits.py` against the real app, using small limits set through the `Settings.rate_limit_*` env vars (data-model.md):
+- [X] T034 [P] [US4] Write failing tests in `backend/tests/test_rate_limits.py` against the real app, using small limits set through the `Settings.rate_limit_*` env vars (data-model.md):
   - the 11th chat request from one `X-Session-ID` → 429 with `Retry-After` and the contract body
   - another session from the same IP → 200
   - without `X-Session-ID`, only the IP limit applies
@@ -217,12 +217,12 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Implementation for User Story 4
 
-- [ ] T035 [US4] Implement `backend/core/ratelimit.py` per research R5:
+- [X] T035 [US4] Implement `backend/core/ratelimit.py` per research R5:
   - `limiter = Limiter(key_func=ip_key, key_style="endpoint", headers_enabled=False, storage_uri="memory://")`
   - `ip_key`, `session_key`, and `no_valid_session(request)` (the exempt check)
   - `rate_limit_exceeded_handler`, which returns the contract body and `Retry-After` computed from `exc.limit.limit.get_expiry()`
-- [ ] T036 [US4] Wire the limiter in `backend/main.py`: set `app.state.limiter`, add the exception handler, and make sure the app is served with proxy headers trusted only from `127.0.0.1` (research R6). Add `uvicorn.run(..., proxy_headers=True, forwarded_allow_ips="127.0.0.1")` in `__main__`; the `run.ps1` CLI defaults already match.
-- [ ] T037 [US4] Apply limits as in the contracts/http-api.md public table. Each limit string reads from `Settings.rate_limit_*` (data-model.md) via a callable, and every decorated handler gains a `request: Request` parameter:
+- [X] T036 [US4] Wire the limiter in `backend/main.py`: set `app.state.limiter`, add the exception handler, and make sure the app is served with proxy headers trusted only from `127.0.0.1` (research R6). Add `uvicorn.run(..., proxy_headers=True, forwarded_allow_ips="127.0.0.1")` in `__main__`; the `run.ps1` CLI defaults already match.
+- [X] T037 [US4] Apply limits as in the contracts/http-api.md public table. Each limit string reads from `Settings.rate_limit_*` (data-model.md) via a callable, and every decorated handler gains a `request: Request` parameter:
   - `backend/routes/chat.py`: chat, stt and speak
   - `backend/routes/analytics_routes.py`: session start and heartbeat
   - `backend/routes/files.py`: exists
