@@ -313,7 +313,7 @@ description: "Task list for Security Hardening (PR 2)"
 - [X] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
 - [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
 - [X] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
-- [ ] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
+- [X] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
 - [ ] T055 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
 
 ---
@@ -370,3 +370,7 @@ US1 → US2 (closes the QR bypass) → US3 (restores the dashboard) → US4 (fai
 - [P] means different files with no unmet dependency.
 - Every deviation from this file during implementation gets a `Ruling:` line in the execution ledger and appears in the PR description.
 - Stage files by explicit path only, and commit after each task.
+
+## Phase 10: Convergence
+
+- [X] T056 Reject `/api/stt` audio over 10 MB with 413 in `backend/routes/chat.py` (`UploadFile.size`, exact limit; the 11 MB body cap only covers multipart overhead), with a boundary test in `backend/tests/test_input_validation.py` per FR-014 (partial)

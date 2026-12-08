@@ -19,6 +19,8 @@ import analytics
 
 router = APIRouter()
 
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # FR-014; the body cap adds 1 MB for multipart overhead
+
 # --- Public input rules for GET /api/speak (data-model.md) ---
 SpeakText = Annotated[
     str,
@@ -44,6 +46,8 @@ def _dataset_exists(filename: str) -> bool:
 async def speech_to_text(request: Request, file: UploadFile = File(...)):
     if not file.size:
         raise HTTPException(400, "Audio file is empty.")
+    if file.size > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Audio file is too large (max 10 MB).")
     stt_model = stt_service.stt_model  # read at request time: loaded at app startup
     if not stt_model: raise HTTPException(503, "STT Offline")
 

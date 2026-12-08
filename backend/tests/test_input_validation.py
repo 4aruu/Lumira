@@ -104,3 +104,17 @@ def test_stt_empty_upload_is_400(client, monkeypatch):
     monkeypatch.setattr(stt_service, "stt_model", object())  # loaded, never called
     response = client.post("/api/stt", files={"file": ("a.webm", b"")})
     assert response.status_code == 400
+
+
+class _SilentModel:
+    def transcribe(self, *args, **kwargs):
+        return [], None
+
+
+@pytest.mark.parametrize(("size", "status"), [(10 * 1024 * 1024, 200), (10 * 1024 * 1024 + 1, 413)])
+def test_stt_audio_size_limit(client, monkeypatch, size, status):
+    from services import stt_service
+
+    monkeypatch.setattr(stt_service, "stt_model", _SilentModel())
+    response = client.post("/api/stt", files={"file": ("a.webm", b"\0" * size)})
+    assert response.status_code == status
