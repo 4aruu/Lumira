@@ -14,6 +14,9 @@ def settings_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Pa
     monkeypatch.setenv("SMTP_PASSWORD", "x")
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("JWT_SECRET", "t" * 64)
+    monkeypatch.setenv("EXHIBITOR_EMAILS", "exhibitor@example.com")
+    monkeypatch.setenv("STT_ENABLED", "false")
     config.get_settings.cache_clear()
     engine.get_engine.cache_clear()
     yield tmp_path

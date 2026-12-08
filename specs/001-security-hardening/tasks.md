@@ -39,13 +39,13 @@ description: "Task list for Security Hardening (PR 2)"
 
 **⚠️ CRITICAL**: no user story work starts until this phase is complete.
 
-- [ ] T003 Write failing tests in `backend/tests/test_config.py` for the new settings (data-model.md, Settings table):
+- [X] T003 Write failing tests in `backend/tests/test_config.py` for the new settings (data-model.md, Settings table):
   - `Settings.jwt_secret`: missing, or 31 characters → error naming `JWT_SECRET`; the secret never appears in the error or in `repr`
   - `Settings.exhibitor_emails`: missing, empty, or containing a malformed entry → error naming `EXHIBITOR_EMAILS`; `" A@B.com , c@d.org"` → `{"a@b.com", "c@d.org"}`
   - `Settings.max_upload_mb`: defaults to 50, and 0 or 201 are rejected
   - `Settings.stt_enabled`: defaults to true
   - every `Settings.rate_limit_*`: the table's default, and `"ten per minute"` is rejected with the variable's name
-- [ ] T004 Implement the T003 settings in `backend/core/config.py` per data-model.md (`Settings.jwt_secret`, `Settings.exhibitor_emails`, `Settings.max_upload_mb`, `Settings.stt_enabled`, `Settings.rate_limit_chat_session`, `Settings.rate_limit_chat_ip`, `Settings.rate_limit_stt_session`, `Settings.rate_limit_stt_ip`, `Settings.rate_limit_speak_session`, `Settings.rate_limit_speak_ip`, `Settings.rate_limit_visit_session`, `Settings.rate_limit_visit_ip`, `Settings.rate_limit_exists_ip`, `Settings.rate_limit_otp_generate_ip`, `Settings.rate_limit_otp_verify_ip`):
+- [X] T004 Implement the T003 settings in `backend/core/config.py` per data-model.md (`Settings.jwt_secret`, `Settings.exhibitor_emails`, `Settings.max_upload_mb`, `Settings.stt_enabled`, `Settings.rate_limit_chat_session`, `Settings.rate_limit_chat_ip`, `Settings.rate_limit_stt_session`, `Settings.rate_limit_stt_ip`, `Settings.rate_limit_speak_session`, `Settings.rate_limit_speak_ip`, `Settings.rate_limit_visit_session`, `Settings.rate_limit_visit_ip`, `Settings.rate_limit_exists_ip`, `Settings.rate_limit_otp_generate_ip`, `Settings.rate_limit_otp_verify_ip`):
   - `exhibitor_emails` is `Annotated[frozenset[str], NoDecode]` with a before-validator
   - the rate-limit strings are validated with `limits.parse_many`
   - update `backend/tests/conftest.py`'s `settings_env` to set `JWT_SECRET` (64 characters), `EXHIBITOR_EMAILS=exhibitor@example.com` and `STT_ENABLED=false`
