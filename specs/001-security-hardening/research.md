@@ -44,7 +44,7 @@ Phase 0 output for [plan.md](plan.md). Every decision below was checked against 
     - wrong code → increment `attempts`
     - right code → set `consumed_at`, then re-check the allowlist before issuing a token, so a row for an unlisted email can never produce a token
   - **Purge**: on each generate, delete rows created more than 10 minutes ago. Expired-but-recent rows must survive the purge, or the per-email count would drop.
-  - **Sending**: email goes out in a FastAPI `BackgroundTask`, so response timing is the same for listed and unlisted emails.
+  - **Sending**: email goes out in a FastAPI `BackgroundTask`, so no email is sent while the request is being answered, and listed and unlisted emails take the same database path (spec FR-002).
 - **Behaviour change**: an SMTP failure no longer returns 500 "Email Failed". It is logged at ERROR with the request id, and the exhibitor sees the generic message. If the code never arrives, the exhibitor retries, and the operator checks the log.
 - **Alternatives considered**:
   - Keep the in-memory store: loses codes on restart (spec US1 scenario 6) and stores them in plain text.

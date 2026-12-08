@@ -45,7 +45,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `Settings.max_upload_mb`: defaults to 50, and 0 or 201 are rejected
   - `Settings.stt_enabled`: defaults to true
   - every `Settings.rate_limit_*`: the table's default, and `"ten per minute"` is rejected with the variable's name
-- [ ] T004 Implement the T003 settings in `backend/core/config.py`:
+- [ ] T004 Implement the T003 settings in `backend/core/config.py` per data-model.md (`Settings.jwt_secret`, `Settings.exhibitor_emails`, `Settings.max_upload_mb`, `Settings.stt_enabled`, `Settings.rate_limit_chat_session`, `Settings.rate_limit_chat_ip`, `Settings.rate_limit_stt_session`, `Settings.rate_limit_stt_ip`, `Settings.rate_limit_speak_session`, `Settings.rate_limit_speak_ip`, `Settings.rate_limit_visit_session`, `Settings.rate_limit_visit_ip`, `Settings.rate_limit_exists_ip`, `Settings.rate_limit_otp_generate_ip`, `Settings.rate_limit_otp_verify_ip`):
   - `exhibitor_emails` is `Annotated[frozenset[str], NoDecode]` with a before-validator
   - the rate-limit strings are validated with `limits.parse_many`
   - update `backend/tests/conftest.py`'s `settings_env` to set `JWT_SECRET` (64 characters), `EXHIBITOR_EMAILS=exhibitor@example.com` and `STT_ENABLED=false`
@@ -59,6 +59,8 @@ description: "Task list for Security Hardening (PR 2)"
   - `client` (`TestClient`)
   - `make_token(email, *, exp_delta=timedelta(hours=12), secret=None)`
   - `auth_headers(email="exhibitor@example.com")`
+  - `isolated_storage` (autouse, every test): monkeypatches `routes.files._get_upload_dir` to return `tmp_path / "Dataset"`, `routes.analytics_routes._DATASET_DIR` to that same folder, `routes.chat._BASE_DIR` to `tmp_path`, and `analytics.DB_PATH` to `tmp_path / "analytics.db"`. It closes and clears `analytics._local.conn` before and after each test, because the connection is cached per thread, then calls `analytics.init_db()` so the temp database has its tables (`analytics.py:221` creates them at import, but only in the real `backend/analytics.db`; that import-time call creates missing tables and deletes nothing). Note: `routes/files.py` `delete_file` still builds its `Dataset` and `chroma_db` paths inline, so tests must reach it only with filenames absent from the temp folder (404 before any write).
+  - a guard test, `backend/tests/test_isolation.py`: under the fixture, `files._get_upload_dir()`, `analytics_routes._DATASET_DIR` and the file behind `analytics._get_conn()` all resolve inside `tmp_path`; it fails if any points at the real `backend/` tree.
 - [ ] T008 [P] Write failing tests in `backend/tests/test_security.py` for `create_access_token` and `verify_access_token` (data-model.md, access token):
   - the claims are `sub`, `iat` and `exp` = `iat` + 43200
   - each of these raises one `AuthError`: a wrong secret, the `none` algorithm, an expired token, a missing `exp`/`iat`/`sub`, or a tampered payload
@@ -95,19 +97,26 @@ description: "Task list for Security Hardening (PR 2)"
   - a 4th `issue` for the same email within 10 minutes raises `TooManyRequests`, with listed and unlisted emails treated the same
   - the purge deletes only rows with `Otp.created_at` older than 10 minutes
   - a code survives a new engine (simulated restart)
+  - two codes issued for the same email both verify independently; using one doesn't consume the other (spec edge case "Two codes")
 - [ ] T013 [P] [US1] Write failing tests in `backend/tests/test_auth_routes.py`, with `EmailService` replaced by a fake via dependency override:
   - generate for the allowlisted email: 200 with the generic body from contracts/http-api.md, and the fake receives exactly one send
   - generate for an unlisted email: the same status and body keys, and no send
+  - generate for a listed and for an unlisted email each writes exactly one `otps` row (spec FR-002)
+  - the send is outside the response (spec FR-002): with `TestClient(app, raise_server_exceptions=False)` and a fake send that raises, generate for the allowlisted email still returns 200 with the generic body
   - verify with the right code: 200 with `access_token`, `token_type`, `expires_in` = 43200, and the token's `sub` is the email
   - verify for an unlisted email's row: 401 "Invalid or expired code"
-  - `OTPGenerateRequest.email` and `OTPVerifyRequest.session_id`/`otp` (data-model.md): a malformed value returns 422
+  - `OTPGenerateRequest.email`, `OTPVerifyRequest.session_id` and `OTPVerifyRequest.otp` (data-model.md): a malformed value returns 422
 - [ ] T014 [P] [US1] Write failing tests in `backend/tests/test_admin_auth.py`, parametrized over the 10 protected routes in contracts/http-api.md:
   - 401 with `WWW-Authenticate: Bearer` and the identical body when the token is missing, malformed, has a bad signature, is expired, or belongs to an email removed from `EXHIBITOR_EMAILS` (change the env, clear the settings cache)
-  - with `auth_headers()`, the status is not 401 (monkeypatch each handler's side effects: file system, analytics, ingestion)
+  - with `auth_headers()`, the status is not 401. Inputs are chosen so no handler changes anything, all under T007's `isolated_storage`:
+    - `POST /api/upload` and `POST /api/convert` with no file → 422
+    - `DELETE /api/files/{filename}` and the three QR actions on a filename absent from the temp `Dataset` → 404 before any write
+    - `GET /api/files`, `GET /api/analytics` and `GET /api/analytics/{project}` read the empty temp stores
+    - `DELETE /api/analytics/clear` runs against the temp analytics database
 
 ### Implementation for User Story 1
 
-- [ ] T015 [US1] Create `backend/db/models.py` (the `Otp` model) and `backend/db/migrations/versions/0002_otps.py`, hand-written per data-model.md (`Otp.*` columns, indexes on `Otp.email` and `Otp.created_at`). T011 passes.
+- [ ] T015 [US1] Create `backend/db/models.py` (the `Otp` model) and `backend/db/migrations/versions/0002_otps.py`, hand-written per data-model.md (`Otp.id`, `Otp.email`, `Otp.otp_hash`, `Otp.created_at`, `Otp.expires_at`, `Otp.attempts`, `Otp.consumed_at`; indexes on `Otp.email` and `Otp.created_at`). T011 passes.
 - [ ] T016 [US1] Implement `backend/services/otp.py` (`OtpService` with an injected session factory, settings and clock) per research R4 and the data-model.md lifecycle. T012 passes.
 - [ ] T017 [US1] Move `EmailService` from `backend/auth.py` to `backend/services/email.py`:
   - keep its template and behaviour, and read settings via `get_settings()`
@@ -116,7 +125,7 @@ description: "Task list for Security Hardening (PR 2)"
 - [ ] T018 [US1] Rewrite `backend/routes/auth_routes.py` to use `OtpService`, the `EmailService` dependency and a `BackgroundTasks` send:
   - generate returns the generic body, and `TooManyRequests` → 429
   - verify issues the token via `core.security.create_access_token`
-  - update `OTPGenerateRequest.email` and `OTPVerifyRequest.session_id`/`otp` in `backend/models/schemas.py` per data-model.md
+  - update `OTPGenerateRequest.email`, `OTPVerifyRequest.session_id` and `OTPVerifyRequest.otp` in `backend/models/schemas.py` per data-model.md
   - T013 passes
 - [ ] T019 [US1] Add `Depends(require_exhibitor)` to `GET /api/files`, `POST /api/upload`, `POST /api/convert`, `DELETE /api/files/{filename}` and the three QR routes in `backend/routes/files.py`.
 - [ ] T020 [US1] Add `Depends(require_exhibitor)` to `GET /api/analytics`, `GET /api/analytics/{project}` and `DELETE /api/analytics/clear` in `backend/routes/analytics_routes.py`.
@@ -279,10 +288,11 @@ description: "Task list for Security Hardening (PR 2)"
   - a 301-page PDF → 400 "more than 300 pages"
   - a 300-page PDF → accepted
   - convert: a `.docx` without `word/document.xml` → 400; a non-UTF-8 `.txt` → 400; a valid docx and txt → accepted
+  - in every rejection case above, the stubbed ingestion was never called and no file remains in the temp `Dataset` (spec SC-007)
 
 ### Implementation for User Story 5
 
-- [ ] T046 [US5] Update `backend/models/schemas.py` per data-model.md (`ChatRequest.message`, `ChatRequest.active_file`, `ChatRequest.session_id`, `SessionStartRequest.session_id`, `SessionStartRequest.project`, `SessionHeartbeatRequest.session_id`). In `backend/routes/chat.py`, validate the speak `text` with `Query(min_length=1, max_length=1000)` after stripping, `voice` against `VOICE_MAP` keys, and reject an empty stt upload with 400. T043 passes.
+- [ ] T046 [US5] Update `backend/models/schemas.py` per data-model.md (`ChatRequest.message`, `ChatRequest.active_file`, `ChatRequest.session_id`, `SessionStartRequest.session_id`, `SessionStartRequest.project`, `SessionHeartbeatRequest.session_id`). In `backend/routes/chat.py`, validate the speak query parameters per data-model.md (`GET /api/speak` → `text`, `voice`): `text` with `Query(min_length=1, max_length=1000)` after stripping, `voice` against `VOICE_MAP` keys, and reject an empty stt upload with 400. T043 passes.
 - [ ] T047 [US5] Implement `backend/core/bodylimit.py` (`BodyLimitMiddleware`, a pure ASGI middleware) per research R7, and add it in `backend/main.py` inside `RequestIdMiddleware`, so 413 responses carry a request id. T044 passes.
 - [ ] T048 [US5] In `backend/routes/files.py`, replace the `MAX_FILE_SIZE_MB` constant with `Settings.max_upload_mb` (data-model.md) and add the content checks for upload and convert per research R7. Keep the filename sanitization and duplicate check. T045 passes.
 
@@ -302,7 +312,9 @@ description: "Task list for Security Hardening (PR 2)"
   - run it twice and confirm the second run changes nothing
 - [ ] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
 - [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
-- [ ] T053 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
+- [ ] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
+- [ ] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
+- [ ] T055 Run the full suite plus `ruff check` and `ruff format --check`. Then dispatch a whole-branch review (most capable model) against `specs/001-security-hardening/spec.md`, `plan.md` and `contracts/http-api.md`, and fix the Critical and Important findings with RED→GREEN tests.
 
 ---
 
@@ -317,7 +329,7 @@ description: "Task list for Security Hardening (PR 2)"
 - **US4 (6)** needs phase 2. It touches the same route files as US1, US2 and US5, so run it after US1 and US2 to avoid conflicting edits.
 - **US6 (7)** needs US1 (protected QR routes in its tests) and US3 (`apiFetch` in `App.jsx`). It edits `analytics_routes.py`, `files.py` and `App.jsx`, so run it after US4.
 - **US5 (8)** needs phase 2. It shares `routes/files.py` and `routes/chat.py` with the stories before it, so run it after US6.
-- **Polish (9)** comes after all stories.
+- **Polish (9)** comes after all stories. Inside it, T053 needs a running app and a warm model; T054 runs after T049–T053; T055 runs last.
 
 ### Within each story
 

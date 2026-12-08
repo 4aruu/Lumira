@@ -62,6 +62,8 @@ Response `200`, identical for listed and unlisted emails:
 
 Request: `{"session_id": "<32 hex>", "otp": "123456"}`.
 
+Here `session_id` is the sign-in code's id (`Otp.id`, returned by generate), not the visitor session id used everywhere else. The name is kept because the login screen already sends it.
+
 Response `200`:
 
 ```json

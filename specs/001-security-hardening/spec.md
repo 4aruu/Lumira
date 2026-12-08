@@ -122,7 +122,7 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
 - **Mixed-case email:** an exhibitor enters their email in a different case than the list, or with surrounding spaces. It's treated as the same email.
 - **Lapse mid-upload:** a sign-in expires while an upload is in progress. The upload is refused, and the exhibitor is returned to sign-in with the expiry message.
 - **Empty list:** the operator starts the system with an empty or malformed exhibitor list, or without the signing secret. The system refuses to start and names the missing or invalid setting.
-- **Tampered credential:** a sign-in credential is edited, made with a different secret, or expired. It's refused, and the refusal doesn't reveal which check failed.
+- **Tampered credential:** a sign-in credential is edited, made with a different secret, or expired. Management actions refuse it without revealing which check failed. Chat treats the requester as a visitor.
 - **No visitor session:** a visitor's browser sends no session identifier. The per-network ceiling still applies.
 - **Spoofed address:** a request claims a different network address through a forwarding header without coming through the local tunnel. The claim is ignored.
 - **Two codes:** two codes are requested for the same email. Each works on its own until used or expired.
@@ -136,7 +136,7 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
 ### Functional Requirements
 
 - **FR-001**: The system MUST refuse to start when the exhibitor list or the signing secret is missing or invalid, naming the setting. A secret must be at least 32 characters; the list must contain at least one valid email.
-- **FR-002**: The system MUST send sign-in codes only to emails on the exhibitor list. It MUST give an identical response, in content and timing, for emails not on the list.
+- **FR-002**: The system MUST send sign-in codes only to emails on the exhibitor list. For emails not on the list it MUST return the same status and body, record a code of the same shape, and never send email while the request is being answered, so the response doesn't reveal whether the email is listed.
 - **FR-003**: Sign-in codes MUST be single-use, expire 5 minutes after issue, be invalidated after 5 wrong attempts, survive a restart, and never be stored or logged in readable form.
 - **FR-004**: A correct code MUST sign the exhibitor in for 12 hours.
 - **FR-005**: Every management action MUST be refused unless the request comes from a signed-in exhibitor whose email is on the exhibitor list at the moment of the request. This covers upload, convert, delete, QR toggle, destroy and regenerate, listing projects, and reading and clearing analytics.
@@ -160,7 +160,7 @@ Oversized or malformed visitor input (very long questions, unknown voice names, 
   - speech text longer than 1,000 characters
   - unknown voices
   - audio over 10 MB, or empty
-  - malformed session identifiers
+  - malformed session identifiers in request bodies (a malformed session identifier sent alongside a request only loses the per-session limit; the per-address limit still applies)
 - **FR-015**: The system MUST reject these uploads with a clear reason:
   - not a genuine PDF
   - unreadable
