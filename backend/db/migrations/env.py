@@ -5,6 +5,7 @@ import logging
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+import db.models  # noqa: F401  (registers tables on Base.metadata)
 from core.config import StorageSettings, ensure_data_dirs
 from db.base import Base
 from db.engine import create_db_engine

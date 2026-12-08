@@ -1,22 +1,28 @@
 """Lumira backend entry point: `uvicorn main:app` (run from backend/)."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from slowapi.errors import RateLimitExceeded
 
+from core.bodylimit import BodyLimitMiddleware
 from core.config import Settings, ensure_data_dirs, get_settings
 from core.logging import configure_logging
 from core.middleware import RequestIdMiddleware
+from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
+from services import stt_service
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +33,20 @@ def create_app(settings: Settings) -> FastAPI:
     ensure_data_dirs(settings)
     configure_logging(settings.log_level, settings.log_dir)
 
-    app = FastAPI()
-    # Added first so it wraps CORS: every response, including preflights, gets a request id.
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Whisper loads before the first request, as before, but not at import time.
+        if settings.stt_enabled:
+            stt_service.load_stt_model()
+        yield
+
+    app = FastAPI(lifespan=lifespan)
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+    # Innermost of the three: a 413 still passes through CORS (readable by the browser)
+    # and RequestIdMiddleware (carries a request id).
+    app.add_middleware(BodyLimitMiddleware, max_upload_mb=settings.max_upload_mb)
+    # Wrapped by RequestIdMiddleware: every response, including preflights, gets a request id.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -62,4 +80,12 @@ app = create_app(get_settings())
 if __name__ == "__main__":
     # The booth serves visitors on the local network, so bind all interfaces.
     # log_config=None keeps the JSON logging set up by create_app.
-    uvicorn.run(app, host="0.0.0.0", port=8000, log_config=None)  # noqa: S104
+    # proxy headers are trusted only from the local tunnel client (research R6).
+    uvicorn.run(
+        app,
+        host="0.0.0.0",  # noqa: S104
+        port=8000,
+        log_config=None,
+        proxy_headers=True,
+        forwarded_allow_ips="127.0.0.1",
+    )

@@ -8,18 +8,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 
-@pytest.fixture
-def restore_root_logger() -> Iterator[None]:
-    root = logging.getLogger()
-    handlers, level = root.handlers[:], root.level
-    yield
-    for handler in root.handlers:
-        if handler not in handlers:
-            handler.close()
-    root.handlers[:] = handlers
-    root.setLevel(level)
-
-
 def _record(msg: str, **extra: object) -> logging.LogRecord:
     logger = logging.getLogger("test")
     return logger.makeRecord("test", logging.INFO, __file__, 1, msg, None, None, extra=extra)

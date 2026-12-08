@@ -92,13 +92,13 @@ memory = ConversationMemory(max_turns=3)
 
 def _memory_key(session_id: str | None, filter_filename: str | None) -> str:
     """
-    Determine the memory key for this request.
-    Priority: session_id > filename > '__global__'
-    Using session_id ensures each visitor gets isolated history.
+    Memory is scoped to (project, session). A session id alone is chosen by the
+    client, so keying on it let a visitor pick the exhibitor's all-projects key
+    ("__global__") and read that history. "\\x1f" can't occur in a valid session id
+    (models.schemas.SessionId) or a sanitized filename, so neither part can forge
+    the other. All-projects chat (exhibitors only) uses the "*" project scope.
     """
-    if session_id:
-        return session_id
-    return filter_filename or "__global__"
+    return f"{filter_filename or '*'}\x1f{session_id or '__global__'}"
 
 # ============================================================================
 #   PROMPT TEMPLATES (Context-Aware + Memory-Aware)
