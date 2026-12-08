@@ -5,9 +5,12 @@ import json
 import tempfile
 
 from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
+from starlette.concurrency import run_in_threadpool
 
+from core.config import get_settings
 from core.ratelimit import ip_limit
 from core.security import require_exhibitor
+from services.upload_validation import InvalidUpload, check_content
 from langchain_chroma import Chroma
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 
@@ -16,8 +19,6 @@ from ingest import ingest_document
 router = APIRouter()
 
 # --- Constants ---
-MAX_FILE_SIZE_MB = 50
-MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf"}
 CONVERT_ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx"}
 
@@ -185,6 +186,24 @@ def regenerate_qr(filename: str):
     return {"filename": safe_name, "qr_active": False, "qr_state": "inactive"}
 
 
+async def _read_checked_upload(file: UploadFile, ext: str) -> bytes:
+    """Read an upload and check its size and content (research R7) before anything is saved."""
+    max_mb = get_settings().max_upload_mb
+    content = await file.read()
+    if len(content) > max_mb * 1024 * 1024:
+        raise HTTPException(
+            413,
+            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {max_mb} MB."
+        )
+    if len(content) == 0:
+        raise HTTPException(400, "File is empty.")
+    try:
+        await run_in_threadpool(check_content, ext, content)  # pypdf parsing is CPU-bound
+    except InvalidUpload as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return content
+
+
 @router.post("/api/upload", dependencies=[Depends(require_exhibitor)])
 async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     # --- Validate file extension ---
@@ -209,16 +228,7 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
             f"A file named \"{safe_name}\" already exists. Delete it first or rename your file."
         )
 
-    # --- Read and validate file size ---
-    content = await file.read()
-    if len(content) > MAX_FILE_SIZE_BYTES:
-        raise HTTPException(
-            413,
-            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {MAX_FILE_SIZE_MB} MB."
-        )
-
-    if len(content) == 0:
-        raise HTTPException(400, "File is empty.")
+    content = await _read_checked_upload(file, ext)
 
     # --- Save file ---
     with open(file_path, "wb") as buffer:
@@ -360,14 +370,7 @@ async def convert_document_to_dataset(
             f"Unsupported file type '{ext}'. Allowed: PDF, TXT, DOCX."
         )
 
-    content = await file.read()
-    if len(content) == 0:
-        raise HTTPException(400, "File is empty.")
-    if len(content) > MAX_FILE_SIZE_BYTES:
-        raise HTTPException(
-            413,
-            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {MAX_FILE_SIZE_MB} MB."
-        )
+    content = await _read_checked_upload(file, ext)
 
     # Build output dataset name (always a .pdf in the Dataset dir)
     base_name = re.sub(r'\.[^.]+$', '', _sanitize_filename(file.filename))
