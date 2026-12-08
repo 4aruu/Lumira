@@ -4,11 +4,8 @@ import smtplib
 from email.message import EmailMessage
 from datetime import datetime, timedelta
 from typing import Optional, Dict
-import os
-from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv()
+from core.config import get_settings
 
 
 class OTPManager:
@@ -96,8 +93,9 @@ class EmailService:
     def __init__(self):
         self.smtp_server = "smtp.gmail.com"
         self.smtp_port = 465
-        self.sender_email = os.getenv("SMTP_EMAIL")
-        self.sender_password = os.getenv("SMTP_PASSWORD")
+        settings = get_settings()
+        self.sender_email = settings.smtp_email
+        self.sender_password = settings.smtp_password.get_secret_value()
 
         if not self.sender_email or not self.sender_password:
             raise ValueError(
