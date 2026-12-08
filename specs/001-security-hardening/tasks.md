@@ -25,8 +25,8 @@ description: "Task list for Security Hardening (PR 2)"
 
 **Purpose**: dependencies and lint scope.
 
-- [ ] T001 Add `pyjwt==2.15.1`, `slowapi==0.1.10` and `limits==<the version pip resolves for slowapi 0.1.10>` to `backend/requirements.txt` (research R1). Install into `.venv`, run `pip check`, and extend `backend/tests/test_requirements.py` so the three names are asserted as pinned.
-- [ ] T002 [P] Narrow the ruff `extend-exclude` list in `backend/pyproject.toml` per research R10:
+- [X] T001 Add `pyjwt==2.15.1`, `slowapi==0.1.10` and `limits==<the version pip resolves for slowapi 0.1.10>` to `backend/requirements.txt` (research R1). Install into `.venv`, run `pip check`, and extend `backend/tests/test_requirements.py` so the three names are asserted as pinned.
+- [X] T002 [P] Narrow the ruff `extend-exclude` list in `backend/pyproject.toml` per research R10:
   - replace `"services"` with `"services/stt_service.py"` and `"services/tts_service.py"`
   - remove `"models"`, then fix any lint in `backend/models/schemas.py` that this exposes
   - keep the `auth.py` and `routes/auth_routes.py` entries for now (removed in T024)

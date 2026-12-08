@@ -14,8 +14,8 @@ extend-exclude = [
     "analytics.py",                 # PR 6
     "auth.py",                      # PR 2
     "Utils",                        # PR 5
-    "services",                     # PR 5
-    "models",                       # PR 3
+    "services/stt_service.py",      # PR 5
+    "services/tts_service.py",      # PR 5
     "routes/chat.py",               # PR 5
     "routes/files.py",              # PR 3
     "routes/analytics_routes.py",   # PR 6

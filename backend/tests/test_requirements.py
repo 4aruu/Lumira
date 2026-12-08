@@ -32,5 +32,8 @@ def test_requirements_all_pinned_and_complete():
         "fpdf2",
         "python-docx",
         "numpy",
+        "pyjwt",
+        "slowapi",
+        "limits",
     }:
         assert required in names
