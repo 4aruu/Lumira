@@ -44,3 +44,18 @@ Difference: 0 ms, within the 50 ms budget.
 - **Step 3 with a real allowlisted email.** The code must arrive and sign in.
 - **Step 6 with a normal PDF.** Upload it, check it's accepted and listed, then delete it. This wasn't run, to keep the real `Dataset` unchanged.
 - **Step 8 tunnel check.** Record the tunnel product and whether the `uvicorn.access` line shows the visitor's public IP or `127.0.0.1`.
+
+## Branch review (T055)
+
+A whole-branch review against the spec, plan and HTTP contract found no Critical issues, three Important issues and four Minor ones. Each fix has a test that failed before it.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| A session refused by its own limit still used up the shared per-IP limit, so one flooding visitor locked out everyone on that IP (SC-006) | Important | Fixed: the session limit is checked first |
+| OTP verify wasn't atomic: concurrent guesses could get past the 5-attempt cap, and one code could sign in more than once (FR-003) | Important | Fixed: one conditional UPDATE; race tests |
+| A visitor could pick the exhibitor's all-projects chat memory by sending `session_id="__global__"` (SC-004) | Important | Fixed: memory is now scoped to (project, session) |
+| Speech text over 1,000 characters would be silently skipped | Minor | Fixed: the client splits it into pieces |
+| The route-table test ignored mounts and websockets under `/api` | Minor | Fixed: a guard test, plus proof that it catches both |
+| Unauthenticated `/api/upload` bodies up to 51 MB are read before the 401; the per-IP check on STT happens after the body is read | Minor | Deferred: next item for PR 3 or the voice PR |
+| The per-email cap (3 per 10 minutes) lets someone who knows an exhibitor's email block their sign-in | Minor | Deferred: this follows the approved R4 design, and changing it needs a decision |
+| The proxy-header trust test builds its own middleware instead of using the launch settings | Minor | Deferred: `run.ps1` and `main.py` both use uvicorn's 127.0.0.1 default |
