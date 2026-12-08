@@ -46,8 +46,8 @@ def restore_root_logger() -> Iterator[None]:
 def isolated_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     """Point every legacy storage path at tmp_path, for every test; yields the Dataset dir.
 
-    routes/files.py delete_file still builds its Dataset and chroma_db paths inline, so tests
-    may only reach it with filenames absent from this folder (404 before any write).
+    routes/files.py delete_file still builds its chroma_db path inline, so a test that deletes
+    an existing file must stub files.Chroma (see test_live_session.py).
     """
     import analytics
     from routes import analytics_routes, chat, files

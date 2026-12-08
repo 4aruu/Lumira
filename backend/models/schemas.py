@@ -40,3 +40,4 @@ class SessionStartRequest(BaseModel):
 
 class SessionHeartbeatRequest(BaseModel):
     session_id: str
+    project: str  # US6: the file the visitor page shows

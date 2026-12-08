@@ -45,6 +45,7 @@ export default function App() {
   const [analyticsData, setAnalyticsData] = useState(null);
   const sessionIdRef = useRef(null);
   const heartbeatRef = useRef(null);
+  const visitorProjectRef = useRef(null);
 
   // --- Abort Controller ---
   const abortControllerRef = useRef(null);
@@ -79,18 +80,41 @@ export default function App() {
   const startAnalyticsSession = (project) => {
     const sid = newSessionId();
     sessionIdRef.current = sid;
+    visitorProjectRef.current = project;
     apiFetch('/api/analytics/session/start', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: sid, project })
     }).catch(() => { });
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
-    heartbeatRef.current = setInterval(() => {
-      if (!sessionIdRef.current) return;
-      apiFetch('/api/analytics/session/heartbeat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionIdRef.current })
-      }).catch(() => { });
-    }, 30000);
+    heartbeatRef.current = setInterval(sendHeartbeat, 30000);
+  };
+
+  // --- Live session end (US6): the heartbeat reports the project's QR state ---
+  const endVisitorSession = (state) => {
+    stopEverything();
+    if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+    sessionIdRef.current = null;
+    setErrorProject(visitorProjectRef.current);
+    if (state === 'missing') {
+      setErrorReason(null);
+      setView('error');
+    } else {
+      setErrorReason(state);
+      setView('qr-unavailable');
+    }
+  };
+
+  const sendHeartbeat = () => {
+    if (!sessionIdRef.current || !visitorProjectRef.current) return;
+    apiFetch('/api/analytics/session/heartbeat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionIdRef.current, project: visitorProjectRef.current })
+    })
+      .then(res => (res.ok ? res.json() : null))  // non-2xx: try again next tick
+      .then(data => {
+        if (data && data.qr_state && data.qr_state !== 'active') endVisitorSession(data.qr_state);
+      })
+      .catch(() => { });  // network drop never ends a session on its own
   };
 
   useEffect(() => () => { if (heartbeatRef.current) clearInterval(heartbeatRef.current); }, []);
@@ -494,6 +518,16 @@ export default function App() {
     unlockAudio(); // Mic press is a user gesture — unlock AudioContext for iOS TTS
     startRecording(e);
   };
+
+  // --- Phones pause timers in the background: check in as soon as the page is visible ---
+  useEffect(() => {
+    if (!isLocked || isAdmin) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && heartbeatRef.current) sendHeartbeat();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [isLocked, isAdmin]);
 
   // --- QR Tab Cleanup: clear URL params when visitor leaves ---
   useEffect(() => {

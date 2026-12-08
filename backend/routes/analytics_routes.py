@@ -7,6 +7,7 @@ from core.security import require_exhibitor
 
 from models.schemas import SessionStartRequest, SessionHeartbeatRequest
 import analytics
+from routes.files import project_qr_state
 
 router = APIRouter()
 
@@ -28,7 +29,8 @@ def analytics_session_start(request: Request, body: SessionStartRequest):
 @ip_limit("rate_limit_visit_ip")
 def analytics_session_heartbeat(request: Request, body: SessionHeartbeatRequest):
     analytics.heartbeat_session(body.session_id)
-    return {"status": "ok"}
+    # US6: the page ends its session when this is anything but "active".
+    return {"status": "ok", "qr_state": project_qr_state(body.project)}
 
 
 @router.get("/api/analytics", dependencies=[Depends(require_exhibitor)])

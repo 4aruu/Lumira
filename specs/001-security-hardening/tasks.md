@@ -242,7 +242,7 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T039 [P] [US6] Write failing tests in `backend/tests/test_live_session.py`:
+- [X] T039 [P] [US6] Write failing tests in `backend/tests/test_live_session.py`:
   - `POST /api/analytics/session/heartbeat` with `SessionHeartbeatRequest.project` (data-model.md) returns `{"status":"ok","qr_state":...}` for each row of the data-model heartbeat table: `active`, `inactive`, `destroyed`, and `missing` for a nonexistent file
   - a missing `project` → 422
   - the state follows a toggle, a destroy and a delete made through the protected routes (with `auth_headers()`) between two heartbeats
@@ -250,8 +250,8 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Implementation for User Story 6
 
-- [ ] T040 [US6] Add `project` to `SessionHeartbeatRequest` in `backend/models/schemas.py`, per data-model.md `SessionHeartbeatRequest.project`.
-- [ ] T041 [US6] In `backend/routes/analytics_routes.py`, return `qr_state` from the heartbeat, computed by a shared helper `project_qr_state(filename) -> str` added to `backend/routes/files.py`. It reuses `_sanitize_filename`, the dataset check and `_get_qr_state`, and also backs `/exists` so the two can't drift. T039 passes.
+- [X] T040 [US6] Add `project` to `SessionHeartbeatRequest` in `backend/models/schemas.py`, per data-model.md `SessionHeartbeatRequest.project`.
+- [X] T041 [US6] In `backend/routes/analytics_routes.py`, return `qr_state` from the heartbeat, computed by a shared helper `project_qr_state(filename) -> str` added to `backend/routes/files.py`. It reuses `_sanitize_filename`, the dataset check and `_get_qr_state`, and also backs `/exists` so the two can't drift. T039 passes.
 - [ ] T042 [US6] In `frontend/src/App.jsx`:
   - the heartbeat sends `project`
   - extract `endVisitorSession(state)`: `stopEverything()`, clear the heartbeat interval, then `setErrorProject`, `setErrorReason` and the view (`qr-unavailable` for `inactive`/`destroyed`, `error` for `missing`)

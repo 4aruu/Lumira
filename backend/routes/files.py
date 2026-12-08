@@ -79,6 +79,17 @@ def _get_qr_state(filename: str) -> str:
     return status.get(filename, "inactive")
 
 
+def project_qr_state(filename: str) -> str:
+    """'active' | 'inactive' | 'destroyed' for an existing dataset, else 'missing'.
+
+    Shared by /exists and the visitor heartbeat (US6) so the two can't drift.
+    """
+    safe_name = _sanitize_filename(filename)
+    if not os.path.isfile(os.path.join(_get_upload_dir(), safe_name)):
+        return "missing"
+    return _get_qr_state(safe_name)
+
+
 def _is_qr_active(filename: str) -> bool:
     """Return True only if the file's QR is in 'active' state."""
     return _get_qr_state(filename) == "active"
@@ -100,11 +111,10 @@ def _sanitize_filename(filename: str) -> str:
 @ip_limit("rate_limit_exists_ip")
 def check_file_exists(request: Request, filename: str):
     """Check if a dataset file exists and return its QR lifecycle state."""
-    upload_dir = _get_upload_dir()
     safe_name = _sanitize_filename(filename)
-    file_path = os.path.join(upload_dir, safe_name)
-    exists = os.path.isfile(file_path)
-    qr_state = _get_qr_state(safe_name) if exists else "destroyed"
+    state = project_qr_state(safe_name)
+    exists = state != "missing"
+    qr_state = state if exists else "destroyed"  # legacy value for a missing file
     return {
         "exists": exists,
         "filename": safe_name,
@@ -247,7 +257,7 @@ def list_files():
 def delete_file(filename: str):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     safe_name = _sanitize_filename(filename)
-    file_path = os.path.join(base_dir, "Dataset", safe_name)
+    file_path = os.path.join(_get_upload_dir(), safe_name)
     db_path = os.path.join(base_dir, "chroma_db")
 
     # --- Check file exists ---
