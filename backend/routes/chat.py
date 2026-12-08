@@ -1,20 +1,31 @@
 import os
 import shutil
 import random
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
+from pydantic import StringConstraints
+
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from core.ratelimit import ip_limit, session_limit
 from core.security import optional_exhibitor
-from models.schemas import ChatRequest
+from models.schemas import MAX_TEXT_LENGTH, ChatRequest
 from services import stt_service
-from services.tts_service import speak as tts_speak
+from services.tts_service import VOICE_MAP, speak as tts_speak
 from bot import ask_lumira
 from routes.files import _is_qr_active
 import analytics
 
 router = APIRouter()
+
+# --- Public input rules for GET /api/speak (data-model.md) ---
+SpeakText = Annotated[
+    str,
+    Query(),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH),
+]
+VoiceName = Literal[tuple(VOICE_MAP)]  # an unknown voice is a 422, not a silent fallback
 
 # --- Helpers ---
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +42,8 @@ def _dataset_exists(filename: str) -> bool:
 @session_limit("rate_limit_stt_session")
 @ip_limit("rate_limit_stt_ip")
 async def speech_to_text(request: Request, file: UploadFile = File(...)):
+    if not file.size:
+        raise HTTPException(400, "Audio file is empty.")
     stt_model = stt_service.stt_model  # read at request time: loaded at app startup
     if not stt_model: raise HTTPException(503, "STT Offline")
 
@@ -69,7 +82,7 @@ async def speech_to_text(request: Request, file: UploadFile = File(...)):
 @router.get("/api/speak")
 @session_limit("rate_limit_speak_session")
 @ip_limit("rate_limit_speak_ip")
-async def speak(request: Request, text: str, voice: str | None = None):
+async def speak(request: Request, text: SpeakText, voice: VoiceName | None = None):
     return await tts_speak(text, voice)
 
 

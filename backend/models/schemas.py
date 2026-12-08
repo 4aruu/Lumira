@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from core.config import EMAIL_PATTERN
+from core.ratelimit import SESSION_ID_PATTERN
 
 
 def _check_email(value: str) -> str:
@@ -17,11 +18,18 @@ Email = Annotated[
     AfterValidator(_check_email),
 ]
 
+# Same shape as the X-Session-ID header the rate limiter accepts (data-model.md).
+SessionId = Annotated[str, StringConstraints(pattern=f"^{SESSION_ID_PATTERN.pattern}$")]
+ProjectName = Annotated[str, StringConstraints(min_length=1, max_length=255)]
+MAX_TEXT_LENGTH = 1000
+
 
 class ChatRequest(BaseModel):
-    message: str
-    active_file: str | None = None
-    session_id: str | None = None  # visitor session — scopes conversation memory
+    message: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH)
+    ]
+    active_file: Annotated[str, StringConstraints(max_length=255)] | None = None
+    session_id: SessionId | None = None  # visitor session — scopes conversation memory
 
 
 class OTPGenerateRequest(BaseModel):
@@ -34,10 +42,10 @@ class OTPVerifyRequest(BaseModel):
 
 
 class SessionStartRequest(BaseModel):
-    session_id: str
-    project: str
+    session_id: SessionId
+    project: ProjectName
 
 
 class SessionHeartbeatRequest(BaseModel):
-    session_id: str
-    project: str  # US6: the file the visitor page shows
+    session_id: SessionId
+    project: ProjectName  # US6: the file the visitor page shows
