@@ -277,7 +277,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `SessionStartRequest.session_id`/`project`, `SessionHeartbeatRequest.session_id`
   - speak query `text` and `voice` (data-model.md, `GET /api/speak`): an unknown voice → 422
   - stt: an empty upload → 400
-- [ ] T044 [P] [US5] Write failing tests in `backend/tests/test_body_limit.py` against a minimal app wrapped in `BodyLimitMiddleware`:
+- [X] T044 [P] [US5] Write failing tests in `backend/tests/test_body_limit.py` against a minimal app wrapped in `BodyLimitMiddleware`:
   - a `Content-Length` over the path's limit → 413 before the handler runs (assert the handler was not called)
   - a chunked body over the limit → 413
   - at the limit → passes
@@ -293,7 +293,7 @@ description: "Task list for Security Hardening (PR 2)"
 ### Implementation for User Story 5
 
 - [X] T046 [US5] Update `backend/models/schemas.py` per data-model.md (`ChatRequest.message`, `ChatRequest.active_file`, `ChatRequest.session_id`, `SessionStartRequest.session_id`, `SessionStartRequest.project`, `SessionHeartbeatRequest.session_id`). In `backend/routes/chat.py`, validate the speak query parameters per data-model.md (`GET /api/speak` → `text`, `voice`): `text` with `Query(min_length=1, max_length=1000)` after stripping, `voice` against `VOICE_MAP` keys, and reject an empty stt upload with 400. T043 passes.
-- [ ] T047 [US5] Implement `backend/core/bodylimit.py` (`BodyLimitMiddleware`, a pure ASGI middleware) per research R7, and add it in `backend/main.py` inside `RequestIdMiddleware`, so 413 responses carry a request id. T044 passes.
+- [X] T047 [US5] Implement `backend/core/bodylimit.py` (`BodyLimitMiddleware`, a pure ASGI middleware) per research R7, and add it in `backend/main.py` inside `RequestIdMiddleware`, so 413 responses carry a request id. T044 passes.
 - [ ] T048 [US5] In `backend/routes/files.py`, replace the `MAX_FILE_SIZE_MB` constant with `Settings.max_upload_mb` (data-model.md) and add the content checks for upload and convert per research R7. Keep the filename sanitization and duplicate check. T045 passes.
 
 **Checkpoint**: all six stories work independently, and the full suite is green.

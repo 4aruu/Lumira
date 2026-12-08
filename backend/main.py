@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 
+from core.bodylimit import BodyLimitMiddleware
 from core.config import Settings, ensure_data_dirs, get_settings
 from core.logging import configure_logging
 from core.middleware import RequestIdMiddleware
@@ -42,7 +43,10 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(lifespan=lifespan)
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
-    # Added first so it wraps CORS: every response, including preflights, gets a request id.
+    # Innermost of the three: a 413 still passes through CORS (readable by the browser)
+    # and RequestIdMiddleware (carries a request id).
+    app.add_middleware(BodyLimitMiddleware, max_upload_mb=settings.max_upload_mb)
+    # Wrapped by RequestIdMiddleware: every response, including preflights, gets a request id.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
