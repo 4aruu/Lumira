@@ -2,6 +2,7 @@
 
 import logging
 import re
+from secrets import token_urlsafe
 
 import pytest
 
@@ -44,9 +45,9 @@ def test_send_failure_logs_no_code_or_secret(client, db, monkeypatch, caplog, ca
     from core.config import get_settings
     from services import email as email_module
 
-    # Distinctive values, so a match can only be a real leak.
-    monkeypatch.setenv("SMTP_PASSWORD", "smtp-pw-Qz7vK2mR9")
-    monkeypatch.setenv("JWT_SECRET", "jwt-secret-Hn4bW8xT1-" + "p" * 32)
+    # Random per run (never hard-coded), so a match can only be a real leak.
+    monkeypatch.setenv("SMTP_PASSWORD", token_urlsafe(12))
+    monkeypatch.setenv("JWT_SECRET", token_urlsafe(48))
     get_settings.cache_clear()
     LeakySmtp.sent = []
     monkeypatch.setattr(email_module.smtplib, "SMTP_SSL", LeakySmtp)
