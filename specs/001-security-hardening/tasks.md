@@ -169,22 +169,22 @@ description: "Task list for Security Hardening (PR 2)"
 
 **Independent Test**: quickstart steps 3, 4 and 7 in the browser pane.
 
-- [ ] T027 [US3] Create `frontend/src/api.js` per the frontend contract in contracts/http-api.md:
+- [X] T027 [US3] Create `frontend/src/api.js` per the frontend contract in contracts/http-api.md:
   - `apiFetch`, `setToken`, `clearToken`, `hasToken`, `getSessionId`, `newSessionId`, `onAuthExpired`
   - the token is stored in `sessionStorage['lumira_token']`
-- [ ] T028 [US3] Update `frontend/src/components/ExhibitorLogin.jsx`:
+- [X] T028 [US3] Update `frontend/src/components/ExhibitorLogin.jsx`:
   - on verify success, call `setToken(data.access_token)` before `onLoginSuccess()`
   - after the code request, show "If this email is registered, a code was sent."
   - accept an `expiredMessage` prop and display it
-- [ ] T029 [US3] Update `frontend/src/App.jsx`:
+- [X] T029 [US3] Update `frontend/src/App.jsx`:
   - remove `fetchUploadedFiles()` and `fetchAnalytics()` from the mount effect, and call them in `handleLoginSuccess`
   - route every admin call (files, delete, delete-all, upload, analytics, clear, the QR actions) through `apiFetch(..., { auth: true })`
   - chat and stt use `apiFetch`, with `auth: isAdmin`
   - `startAnalyticsSession` uses `newSessionId()`
   - register `onAuthExpired`: set `isAdmin` false, show `exhibitor-login`, and pass the expiry message
   - `handleLogout` calls `clearToken()`
-- [ ] T030 [P] [US3] Update `frontend/src/components/Dashboard.jsx` so convert uses `apiFetch('/api/convert', { auth: true, ... })`.
-- [ ] T031 [P] [US3] Update `frontend/src/hooks/useAudio.js` so speak uses `apiFetch`, which sends `X-Session-ID`. Confirm the voice picker's values are exactly the keys of `VOICE_MAP` in `backend/services/tts_service.py`.
+- [X] T030 [P] [US3] Update `frontend/src/components/Dashboard.jsx` so convert uses `apiFetch('/api/convert', { auth: true, ... })`.
+- [X] T031 [P] [US3] Update `frontend/src/hooks/useAudio.js` so speak uses `apiFetch`, which sends `X-Session-ID`. Confirm the voice picker's values are exactly the keys of `VOICE_MAP` in `backend/services/tts_service.py`.
 - [ ] T032 [US3] Run `npm run build` in `frontend/`, then verify in the browser pane with the backend on `run.ps1`:
   - quickstart step 3: login loads the files and analytics, and closing the tab signs out
   - quickstart step 4.5: a visitor link has no 401s in the console and makes no `/api/files` or `/api/analytics` requests

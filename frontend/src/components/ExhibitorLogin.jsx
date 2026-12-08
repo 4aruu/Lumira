@@ -1,30 +1,36 @@
 import React, { useState } from 'react';
 import { Shield, Mail, Lock } from 'lucide-react';
-import { API_BASE_URL } from '../config';
+import { apiFetch, setToken } from '../api';
 import Button from './Button';
 import WaterFlow from './WaterFlow';
 
-const ExhibitorLogin = ({ onNavigate, onLoginSuccess }) => {
+const ExhibitorLogin = ({ onNavigate, onLoginSuccess, expiredMessage = '' }) => {
     const [authStep, setAuthStep] = useState('email');
     const [email, setEmail] = useState('');
     const [otp, setOtp] = useState('');
     const [isSendingOtp, setIsSendingOtp] = useState(false);
     const [sessionId, setSessionId] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
+    const [infoMessage, setInfoMessage] = useState('');
 
     const handleSendOtp = async () => {
         setIsSendingOtp(true);
         setErrorMessage('');
         try {
-            const res = await fetch(`${API_BASE_URL}/api/auth/otp/generate`, {
+            const res = await apiFetch('/api/auth/otp/generate', {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email: email.trim() })
             });
             const data = await res.json();
-            if (!res.ok) { setErrorMessage(data.detail); return; }
+            if (!res.ok) {
+                if (res.status === 422) setErrorMessage("Please enter a valid email address.");
+                else if (res.status === 429) setErrorMessage("Too many requests. Please wait a few minutes and try again.");
+                else setErrorMessage(typeof data.detail === 'string' ? data.detail : "Something went wrong.");
+                return;
+            }
             setSessionId(data.session_id);
+            setInfoMessage(data.message || "If this email is registered, a code was sent.");
             setAuthStep("otp");
-            alert(data.message);
         } catch (err) { setErrorMessage("Network error."); }
         finally { setIsSendingOtp(false); }
     };
@@ -32,11 +38,13 @@ const ExhibitorLogin = ({ onNavigate, onLoginSuccess }) => {
     const handleVerifyOtp = async () => {
         setErrorMessage('');
         try {
-            const res = await fetch(`${API_BASE_URL}/api/auth/otp/verify`, {
+            const res = await apiFetch('/api/auth/otp/verify', {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ session_id: sessionId, otp: otp })
+                body: JSON.stringify({ session_id: sessionId, otp: otp.trim() })
             });
-            if (!res.ok) { setErrorMessage("Invalid Code"); return; }
+            if (!res.ok) { setErrorMessage("Invalid or expired code"); return; }
+            const data = await res.json();
+            setToken(data.access_token);
             onLoginSuccess();
         } catch (err) { setErrorMessage("Network error."); }
     };
@@ -67,8 +75,20 @@ const ExhibitorLogin = ({ onNavigate, onLoginSuccess }) => {
                         Exhibitor Login
                     </h2>
                     <p className="text-slate-400 text-center text-sm mb-10">
-                        {authStep === 'email' ? 'Enter your email for verification' : `Enter code sent to ${email}`}
+                        {authStep === 'email' ? 'Enter your email for verification' : 'Enter the 6-digit code from your email'}
                     </p>
+
+                    {expiredMessage && !errorMessage && authStep === 'email' && (
+                        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-sm">
+                            {expiredMessage}
+                        </div>
+                    )}
+
+                    {infoMessage && authStep === 'otp' && !errorMessage && (
+                        <div className="mb-6 p-4 bg-violet-500/10 border border-violet-500/30 rounded-2xl text-violet-200 text-sm">
+                            {infoMessage}
+                        </div>
+                    )}
 
                     {errorMessage && (
                         <div className="mb-6 p-4 bg-red-500/10 backdrop-blur-sm border border-red-500/30 rounded-2xl text-red-400 text-sm">

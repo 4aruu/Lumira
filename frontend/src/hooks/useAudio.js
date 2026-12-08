@@ -1,5 +1,8 @@
 import { useRef, useCallback, useState } from 'react';
-import { API_BASE_URL } from '../config';
+import { apiFetch } from '../api';
+
+// Must match VOICE_MAP keys in backend/services/tts_service.py (unknown voices get 422).
+const VOICES = ['ava', 'andrew', 'emma', 'brian', 'jenny', 'aria'];
 
 /**
  * useAudio — cross-platform TTS playback hook.
@@ -30,7 +33,10 @@ import { API_BASE_URL } from '../config';
  */
 export default function useAudio() {
     const [selectedVoice, setSelectedVoice] = useState(
-        () => localStorage.getItem('lumira_voice') || 'ava'
+        () => {
+            const saved = localStorage.getItem('lumira_voice');
+            return VOICES.includes(saved) ? saved : 'ava';
+        }
     );
 
     // Shared AudioContext — created lazily, resumed once inside a user gesture.
@@ -88,8 +94,8 @@ export default function useAudio() {
         const bufferPromise = (async () => {
             try {
                 const ctx = _getCtx();
-                const res = await fetch(
-                    `${API_BASE_URL}/api/speak?text=${encodeURIComponent(text)}&voice=${selectedVoice}`
+                const res = await apiFetch(
+                    `/api/speak?text=${encodeURIComponent(text)}&voice=${selectedVoice}`
                 );
                 if (!res.ok || generationRef.current !== myGeneration) return null;
 
