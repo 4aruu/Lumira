@@ -1,6 +1,8 @@
 import os
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from core.security import require_exhibitor
 
 from models.schemas import SessionStartRequest, SessionHeartbeatRequest
 import analytics
@@ -24,7 +26,7 @@ def analytics_session_heartbeat(request: SessionHeartbeatRequest):
     return {"status": "ok"}
 
 
-@router.get("/api/analytics")
+@router.get("/api/analytics", dependencies=[Depends(require_exhibitor)])
 def analytics_all():
     # Get all dataset filenames so new files with 0 activity are included
     dataset_files = []
@@ -40,7 +42,7 @@ def analytics_all():
 
 
 # NOTE: /clear must be declared BEFORE /{project} so the exact path takes priority
-@router.delete("/api/analytics/clear")
+@router.delete("/api/analytics/clear", dependencies=[Depends(require_exhibitor)])
 def analytics_clear():
     """Wipe ALL analytics data — hard reset to zero."""
     analytics.clear_all_analytics()
@@ -57,6 +59,6 @@ def analytics_clear():
     return analytics.get_all_analytics(dataset_files=dataset_files)
 
 
-@router.get("/api/analytics/{project}")
+@router.get("/api/analytics/{project}", dependencies=[Depends(require_exhibitor)])
 def analytics_project(project: str):
     return analytics.get_project_analytics(project)

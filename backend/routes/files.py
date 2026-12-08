@@ -4,7 +4,9 @@ import shutil
 import json
 import tempfile
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends
+
+from core.security import require_exhibitor
 from langchain_chroma import Chroma
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 
@@ -109,7 +111,7 @@ def check_file_exists(filename: str):
     }
 
 
-@router.post("/api/files/{filename}/toggle-qr")
+@router.post("/api/files/{filename}/toggle-qr", dependencies=[Depends(require_exhibitor)])
 def toggle_qr_status(filename: str):
     """Toggle a file's QR between active and inactive. Cannot toggle destroyed QRs."""
     upload_dir = _get_upload_dir()
@@ -132,7 +134,7 @@ def toggle_qr_status(filename: str):
     return {"filename": safe_name, "qr_active": new_state == "active", "qr_state": new_state}
 
 
-@router.post("/api/files/{filename}/destroy-qr")
+@router.post("/api/files/{filename}/destroy-qr", dependencies=[Depends(require_exhibitor)])
 def destroy_qr(filename: str):
     """Permanently destroy a QR. This is irreversible — the QR link becomes permanently dead."""
     upload_dir = _get_upload_dir()
@@ -149,7 +151,7 @@ def destroy_qr(filename: str):
     return {"filename": safe_name, "qr_active": False, "qr_state": "destroyed"}
 
 
-@router.post("/api/files/{filename}/regenerate-qr")
+@router.post("/api/files/{filename}/regenerate-qr", dependencies=[Depends(require_exhibitor)])
 def regenerate_qr(filename: str):
     """Regenerate a destroyed QR — resets it to 'inactive' for a fresh event cycle.
     The dataset and analytics are preserved; only the QR access state is reset."""
@@ -171,7 +173,7 @@ def regenerate_qr(filename: str):
     return {"filename": safe_name, "qr_active": False, "qr_state": "inactive"}
 
 
-@router.post("/api/upload")
+@router.post("/api/upload", dependencies=[Depends(require_exhibitor)])
 async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     # --- Validate file extension ---
     if not file.filename:
@@ -214,7 +216,7 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
     return {"status": "File uploaded successfully", "filename": safe_name}
 
 
-@router.get("/api/files")
+@router.get("/api/files", dependencies=[Depends(require_exhibitor)])
 def list_files():
     upload_dir = _get_upload_dir()
     qr_status = _load_qr_status()
@@ -239,7 +241,7 @@ def list_files():
         return {"files": []}
 
 
-@router.delete("/api/files/{filename}")
+@router.delete("/api/files/{filename}", dependencies=[Depends(require_exhibitor)])
 def delete_file(filename: str):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     safe_name = _sanitize_filename(filename)
@@ -325,7 +327,7 @@ def _convert_text_to_dataset_pdf(text: str, output_path: str, original_name: str
     pdf.output(output_path)
 
 
-@router.post("/api/convert")
+@router.post("/api/convert", dependencies=[Depends(require_exhibitor)])
 async def convert_document_to_dataset(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...)

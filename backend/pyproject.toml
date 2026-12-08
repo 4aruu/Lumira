@@ -12,18 +12,17 @@ extend-exclude = [
     "bot.py",                       # PR 5
     "ingest.py",                    # PR 3
     "analytics.py",                 # PR 6
-    "auth.py",                      # PR 2
     "Utils",                        # PR 5
     "services/stt_service.py",      # PR 5
     "services/tts_service.py",      # PR 5
     "routes/chat.py",               # PR 5
     "routes/files.py",              # PR 3
     "routes/analytics_routes.py",   # PR 6
-    "routes/auth_routes.py",        # PR 2
 ]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "LOG"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S105", "S106"]  # asserts; literal test tokens are not secrets
+"services/email.py" = ["E501"]  # the HTML email template keeps its long lines

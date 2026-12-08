@@ -88,8 +88,8 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Tests for User Story 1 ⚠️ write first, watch them fail
 
-- [ ] T011 [P] [US1] Write failing tests in `backend/tests/test_db.py` for migration `0002`: it reaches head `0002`, creates `otps` with the columns in data-model.md (`Otp.id`, `Otp.email`, `Otp.otp_hash`, `Otp.created_at`, `Otp.expires_at`, `Otp.attempts`, `Otp.consumed_at`), and downgrades back to `0001`.
-- [ ] T012 [P] [US1] Write failing tests in `backend/tests/test_otp.py` for `services/otp.py` against a temp database:
+- [X] T011 [P] [US1] Write failing tests in `backend/tests/test_db.py` for migration `0002`: it reaches head `0002`, creates `otps` with the columns in data-model.md (`Otp.id`, `Otp.email`, `Otp.otp_hash`, `Otp.created_at`, `Otp.expires_at`, `Otp.attempts`, `Otp.consumed_at`), and downgrades back to `0001`.
+- [X] T012 [P] [US1] Write failing tests in `backend/tests/test_otp.py` for `services/otp.py` against a temp database:
   - `issue(email)` returns `(id, code)` with a 6-digit code; the stored `Otp.otp_hash` ≠ code and equals the HMAC of the code
   - `verify(id, code)` returns the email, then fails on reuse
   - a wrong code increments `Otp.attempts`; the 6th try fails even with the right code
@@ -98,7 +98,7 @@ description: "Task list for Security Hardening (PR 2)"
   - the purge deletes only rows with `Otp.created_at` older than 10 minutes
   - a code survives a new engine (simulated restart)
   - two codes issued for the same email both verify independently; using one doesn't consume the other (spec edge case "Two codes")
-- [ ] T013 [P] [US1] Write failing tests in `backend/tests/test_auth_routes.py`, with `EmailService` replaced by a fake via dependency override:
+- [X] T013 [P] [US1] Write failing tests in `backend/tests/test_auth_routes.py`, with `EmailService` replaced by a fake via dependency override:
   - generate for the allowlisted email: 200 with the generic body from contracts/http-api.md, and the fake receives exactly one send
   - generate for an unlisted email: the same status and body keys, and no send
   - generate for a listed and for an unlisted email each writes exactly one `otps` row (spec FR-002)
@@ -106,7 +106,7 @@ description: "Task list for Security Hardening (PR 2)"
   - verify with the right code: 200 with `access_token`, `token_type`, `expires_in` = 43200, and the token's `sub` is the email
   - verify for an unlisted email's row: 401 "Invalid or expired code"
   - `OTPGenerateRequest.email`, `OTPVerifyRequest.session_id` and `OTPVerifyRequest.otp` (data-model.md): a malformed value returns 422
-- [ ] T014 [P] [US1] Write failing tests in `backend/tests/test_admin_auth.py`, parametrized over the 10 protected routes in contracts/http-api.md:
+- [X] T014 [P] [US1] Write failing tests in `backend/tests/test_admin_auth.py`, parametrized over the 10 protected routes in contracts/http-api.md:
   - 401 with `WWW-Authenticate: Bearer` and the identical body when the token is missing, malformed, has a bad signature, is expired, or belongs to an email removed from `EXHIBITOR_EMAILS` (change the env, clear the settings cache)
   - with `auth_headers()`, the status is not 401. Inputs are chosen so no handler changes anything, all under T007's `isolated_storage`:
     - `POST /api/upload` and `POST /api/convert` with no file → 422
@@ -116,23 +116,23 @@ description: "Task list for Security Hardening (PR 2)"
 
 ### Implementation for User Story 1
 
-- [ ] T015 [US1] Create `backend/db/models.py` (the `Otp` model) and `backend/db/migrations/versions/0002_otps.py`, hand-written per data-model.md (`Otp.id`, `Otp.email`, `Otp.otp_hash`, `Otp.created_at`, `Otp.expires_at`, `Otp.attempts`, `Otp.consumed_at`; indexes on `Otp.email` and `Otp.created_at`). T011 passes.
-- [ ] T016 [US1] Implement `backend/services/otp.py` (`OtpService` with an injected session factory, settings and clock) per research R4 and the data-model.md lifecycle. T012 passes.
-- [ ] T017 [US1] Move `EmailService` from `backend/auth.py` to `backend/services/email.py`:
+- [X] T015 [US1] Create `backend/db/models.py` (the `Otp` model) and `backend/db/migrations/versions/0002_otps.py`, hand-written per data-model.md (`Otp.id`, `Otp.email`, `Otp.otp_hash`, `Otp.created_at`, `Otp.expires_at`, `Otp.attempts`, `Otp.consumed_at`; indexes on `Otp.email` and `Otp.created_at`). T011 passes.
+- [X] T016 [US1] Implement `backend/services/otp.py` (`OtpService` with an injected session factory, settings and clock) per research R4 and the data-model.md lifecycle. T012 passes.
+- [X] T017 [US1] Move `EmailService` from `backend/auth.py` to `backend/services/email.py`:
   - keep its template and behaviour, and read settings via `get_settings()`
   - replace its `print` calls with `logging`
   - make sending failures log at ERROR, never with the code in the message
-- [ ] T018 [US1] Rewrite `backend/routes/auth_routes.py` to use `OtpService`, the `EmailService` dependency and a `BackgroundTasks` send:
+- [X] T018 [US1] Rewrite `backend/routes/auth_routes.py` to use `OtpService`, the `EmailService` dependency and a `BackgroundTasks` send:
   - generate returns the generic body, and `TooManyRequests` → 429
   - verify issues the token via `core.security.create_access_token`
   - update `OTPGenerateRequest.email`, `OTPVerifyRequest.session_id` and `OTPVerifyRequest.otp` in `backend/models/schemas.py` per data-model.md
   - T013 passes
-- [ ] T019 [US1] Add `Depends(require_exhibitor)` to `GET /api/files`, `POST /api/upload`, `POST /api/convert`, `DELETE /api/files/{filename}` and the three QR routes in `backend/routes/files.py`.
-- [ ] T020 [US1] Add `Depends(require_exhibitor)` to `GET /api/analytics`, `GET /api/analytics/{project}` and `DELETE /api/analytics/clear` in `backend/routes/analytics_routes.py`.
-- [ ] T021 [US1] Delete `backend/auth.py`. Grep the repo to confirm nothing imports `otp_manager`, `rate_limiter` or `OTPManager`.
-- [ ] T022 [US1] Run T014 (`backend/tests/test_admin_auth.py`); all cases must pass.
-- [ ] T023 [US1] Remove the `xfail` mark from `backend/tests/test_route_table.py`; it must now pass.
-- [ ] T024 [US1] Remove `"auth.py"` and `"routes/auth_routes.py"` from ruff `extend-exclude` in `backend/pyproject.toml`. Lint passes.
+- [X] T019 [US1] Add `Depends(require_exhibitor)` to `GET /api/files`, `POST /api/upload`, `POST /api/convert`, `DELETE /api/files/{filename}` and the three QR routes in `backend/routes/files.py`.
+- [X] T020 [US1] Add `Depends(require_exhibitor)` to `GET /api/analytics`, `GET /api/analytics/{project}` and `DELETE /api/analytics/clear` in `backend/routes/analytics_routes.py`.
+- [X] T021 [US1] Delete `backend/auth.py`. Grep the repo to confirm nothing imports `otp_manager`, `rate_limiter` or `OTPManager`.
+- [X] T022 [US1] Run T014 (`backend/tests/test_admin_auth.py`); all cases must pass.
+- [X] T023 [US1] Remove the `xfail` mark from `backend/tests/test_route_table.py`; it must now pass.
+- [X] T024 [US1] Remove `"auth.py"` and `"routes/auth_routes.py"` from ruff `extend-exclude` in `backend/pyproject.toml`. Lint passes.
 
 **Checkpoint**: US1 works on its own. The admin API is closed and sign-in issues tokens. The current frontend can't use admin features until US3, which is expected.
 

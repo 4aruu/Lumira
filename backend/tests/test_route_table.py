@@ -1,6 +1,5 @@
 """Spec FR-007: every /api route is either explicitly public or requires an exhibitor token."""
 
-import pytest
 from fastapi.routing import APIRoute
 
 
@@ -21,7 +20,6 @@ def _api_routes(app) -> dict[tuple[str, str], bool]:
     return table
 
 
-@pytest.mark.xfail(strict=True, reason="protected in US1")
 def test_every_api_route_is_public_or_protected(app):
     from core.security import PUBLIC_API_ROUTES
 
