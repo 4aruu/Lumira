@@ -175,6 +175,45 @@ The laptop is reachable from the internet through the tunnel, so this matters as
 - `python -m eval.retrieval` reports recall@4, MRR and refusal precision/recall per project, and picks `RELEVANCE_THRESHOLD` by maximizing refusal F1 while keeping recall@4 ≥ 0.9. It needs no LLM and **runs in CI**.
 - `python -m eval.answers` runs the full pipeline against local Ollama and reports mean grounding score, unsupported-sentence rate, refusal correctness and TTFT/total latency per model. It is free to run, it's used for the phase-5 model pick, and the results are committed as a dated report.
 
+### 7.8a Eval-gated upgrades
+
+Three upgrades are built behind a setting and are adopted only if the eval shows they help. The baseline is the pipeline in 7.3–7.5.
+
+**How a decision is made**
+- Each upgrade is measured against the baseline on the same golden sets.
+- An upgrade is adopted only if it meets its own rule below. It must also not lower refusal precision and must keep TTFT within the anti-goal (≤ 2.5 s p50).
+- The numbers and the decision go into the dated eval report, whether the upgrade is adopted or not.
+- A rejected upgrade keeps its default setting off and stays in the code, so it can be measured again when the model or the documents change.
+
+**1. LLM contextual headers** (`CONTEXT_HEADERS=heuristic|llm`, PR 4)
+- At ingest, one local Ollama call per chunk (non-streaming, `num_predict` 80) writes one or two sentences placing the chunk in its document. The call gets the chunk and its section, up to ±1 page around it.
+- That text replaces the heuristic `"<project title> › <section>"` in `context_header`, so it is embedded and FTS-indexed with the chunk.
+- It runs inside the background ingestion job.
+  - Cost: about one second per chunk on the RTX 4060.
+  - A failed call falls back to the heuristic header for that chunk and is logged; the job does not fail.
+  - The ingestion status reports progress.
+- It changes `chunker_version`, so the reindex CLI rebuilds existing projects.
+- Everything stays on the laptop; no document text goes to a third party.
+- **Adopt if:** recall@4 or MRR improves by at least 0.03, and refusal F1 does not drop.
+
+**2. Parent-child chunks** (`CHUNK_MODE=flat|parent_child`, PR 4)
+- *Children* are small, sentence-aligned chunks of about 300–400 characters. They are what FTS, dense search and the reranker score.
+- *Parents* are the ~1,000-character section-bounded chunks from 7.3 step 5. They are what the LLM is sent.
+- Data model: `chunks` gains `parent_id`, which is null for parents; only children are embedded and indexed.
+- **Select** (7.4 step 6) works on parents: children are grouped by parent, a parent takes its best child's score, and the per-mode budget counts parents.
+- Attribution (7.5) still matches answer sentences against the text that was sent, which is the parents.
+- **Adopt if:** recall@4 (scored at the parent level) improves by at least 0.03. The answer eval must also show grounding not lower and TTFT within budget, because parents add prompt tokens.
+
+**3. One retry on a gate miss** (`RETRY_ON_MISS=false|true`, PR 5)
+- When the best rerank score is below `RELEVANCE_THRESHOLD`, one non-streaming Ollama call (`num_predict` 60) rewrites the question as a search query. It is given the project's section names, so it can use the document's own terms.
+- Retrieval and the gate run once more on the rewrite.
+  - If the gate passes, generation sees the original question.
+  - If it fails, the no-answer reply from 7.4 is returned.
+- There is never more than one retry, and it runs after follow-up condensation (7.5).
+- This adds one LLM call to misses only. Answers that already pass the gate are unchanged.
+- The golden sets gain 5 vague or paraphrased answerable questions per project, so this path is measured.
+- **Adopt if:** recall@4 on those questions improves, refusal precision does not drop, and no-answer latency stays ≤ 1.5 s p50.
+
 ### 7.9 Observability
 - JSON structured logging (stdlib `logging`) to console and a rotating file in `data/logs/`, replacing all `print`. A request-id middleware tags every line.
 - Per chat request, the log records mode, candidate count, top rerank score, gate decision, grounding score, and retrieve/rerank/TTFT/total ms. Question text is logged at DEBUG only.
@@ -196,8 +235,8 @@ The laptop is reachable from the internet through the tunnel, so this matters as
 1. **Foundations**: config, logging, requirements cleanup, pytest/ruff/CI, SQLite engine + Alembic baseline, `data/` layout and gitignore, untrack `chroma_db/` and `Database/`, health/ready, setup/run scripts (skeleton).
 2. **Security**: allowlist + JWT on admin endpoints + frontend token handling, rate limiting, upload validation, OTPs in SQLite.
 3. **Ingestion + projects**: new pipeline, jobs + status endpoint, reindex CLI, files routes rewired, one-off import of `.qr_status.json` into `projects.qr_state` so live QRs stay live.
-4. **Retrieval + eval**: FTS5 + dense hybrid, rerank, gate, golden sets (drafted by Claude, reviewed by user), retrieval eval in CI, threshold calibrated.
-5. **Generation + stream protocol**: Ollama client, prompts, condensation, attribution, memory table, NDJSON + frontend parsing and citation chips, model benchmark and pick. Delete `bot.py`, LangChain and Chroma.
+4. **Retrieval + eval**: FTS5 + dense hybrid, rerank, gate, golden sets (drafted by Claude, reviewed by user), retrieval eval in CI, threshold calibrated. Then measure LLM contextual headers and parent-child chunks against that baseline (7.8a), and adopt or reject each.
+5. **Generation + stream protocol**: Ollama client, prompts, condensation, attribution, memory table, NDJSON + frontend parsing and citation chips, model benchmark and pick, and the gate-miss retry measured per 7.8a. Delete `bot.py`, LangChain and Chroma.
 6. **Analytics**: a one-off import from `analytics.db`, then the old file is removed.
 7. **Ship**: finished setup/run/backup scripts, README rewrite, answer-eval report.
 
@@ -212,6 +251,8 @@ The laptop is reachable from the internet through the tunnel, so this matters as
 - Existing QR states and analytics history are migrated, not reset.
 - QR URL shape unchanged. Citations shown as chips, never spoken.
 - Golden questions drafted by Claude, reviewed by the user.
+- Three upgrades (LLM contextual headers, parent-child chunks, one retry on a gate miss) are adopted only if the eval shows a gain (7.8a).
+- GraphRAG, agentic multi-step retrieval and context distillation are left out. The material is one PDF per project, and each would add LLM calls to a latency-bound booth.
 - edge-tts and the tunnel kept as they are (see Risks).
 
 ## 10. Left to the builder
@@ -226,4 +267,6 @@ SQLAlchemy session handling, log field names, whether STT moves to the GPU
 - **GPU contention**: one GPU serves every visitor, so concurrent questions queue. Mitigations: the gate skips the LLM on misses, `OLLAMA_NUM_PARALLEL=2`, short `num_predict`, and queueing latency measured in phase 5.
 - **Small-model grounding**: 7–8B models can still drift. Attribution flags unsupported sentences, and the eval tracks the rate. A later option is to drop unsupported sentences before the answer is shown, but that needs non-streamed answers, which hurts latency, so it isn't in this round.
 - **Threshold mis-calibration** with small golden sets could over-refuse. It's tracked by the eval and tunable in `.env`.
+- **Upgrades judged on small golden sets**: a gain of 0.03 on 20–30 questions can be noise. The 7.8a report shows the numbers per project, and an upgrade that helps one project but hurts another is rejected.
+- **A retry can make a refusal into a wrong answer**: rewriting a question the material can't answer may find a chunk that clears the gate. Refusal precision is part of the adoption rule for that reason, and the unanswerable questions in the golden sets cover it.
 - **Single file, single machine**: SQLite + laptop is a single point of failure. The backup script covers it.
