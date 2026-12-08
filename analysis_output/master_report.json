@@ -1,47 +1,47 @@
 {
-  "report_generated_at": "2026-04-07T00:01:39.370125",
+  "report_generated_at": "2026-09-05T13:54:56.943121",
   "project": "Lumira \u2014 AI Project Expo Assistant",
   "sections": {
     "codebase": {
-      "total_files": 56,
-      "total_lines": 10859,
-      "total_code_lines": 9822,
-      "total_comment_lines": 320,
-      "total_size_kb": 402.47,
-      "code_to_comment_ratio": 30.69,
-      "avg_lines_per_file": 193.9,
+      "total_files": 60,
+      "total_lines": 12602,
+      "total_code_lines": 11198,
+      "total_comment_lines": 459,
+      "total_size_kb": 482.63,
+      "code_to_comment_ratio": 24.4,
+      "avg_lines_per_file": 210.0,
       "components": {
         "Project Root": {
-          "files": 11,
-          "lines": 2143,
-          "blank": 165,
-          "comment": 66,
-          "code": 1912,
-          "size_bytes": 62408
+          "files": 12,
+          "lines": 2766,
+          "blank": 278,
+          "comment": 113,
+          "code": 2375,
+          "size_bytes": 90992
         },
         "Backend / Core": {
-          "files": 6,
-          "lines": 1124,
-          "blank": 201,
-          "comment": 96,
-          "code": 827,
-          "size_bytes": 38931
+          "files": 7,
+          "lines": 1261,
+          "blank": 217,
+          "comment": 130,
+          "code": 914,
+          "size_bytes": 46384
         },
         "Backend / Models": {
           "files": 2,
-          "lines": 24,
+          "lines": 26,
           "blank": 10,
           "comment": 0,
-          "code": 14,
-          "size_bytes": 397
+          "code": 16,
+          "size_bytes": 525
         },
         "Backend / Routes": {
           "files": 6,
-          "lines": 291,
-          "blank": 66,
-          "comment": 22,
-          "code": 203,
-          "size_bytes": 10118
+          "lines": 590,
+          "blank": 116,
+          "comment": 44,
+          "code": 430,
+          "size_bytes": 21576
         },
         "Backend / Services": {
           "files": 3,
@@ -61,54 +61,54 @@
         },
         "Frontend / Core": {
           "files": 13,
-          "lines": 4708,
-          "blank": 61,
-          "comment": 39,
-          "code": 4608,
-          "size_bytes": 165652
+          "lines": 4928,
+          "blank": 72,
+          "comment": 48,
+          "code": 4808,
+          "size_bytes": 174504
         },
         "Frontend / Components": {
-          "files": 12,
-          "lines": 2153,
-          "blank": 150,
-          "comment": 29,
-          "code": 1974,
-          "size_bytes": 118389
+          "files": 14,
+          "lines": 2602,
+          "blank": 180,
+          "comment": 32,
+          "code": 2390,
+          "size_bytes": 144529
         },
         "Frontend / Hooks": {
           "files": 2,
-          "lines": 283,
-          "blank": 34,
-          "comment": 48,
-          "code": 201,
-          "size_bytes": 11730
+          "lines": 296,
+          "blank": 42,
+          "comment": 72,
+          "code": 182,
+          "size_bytes": 11205
         }
       },
       "languages": {
-        "Text": {
-          "files": 2,
-          "lines": 116,
-          "code": 116
+        "Markdown": {
+          "files": 3,
+          "lines": 414,
+          "code": 272
         },
         "Python": {
-          "files": 18,
-          "lines": 2244,
-          "code": 1608
-        },
-        "Markdown": {
-          "files": 2,
-          "lines": 111,
-          "code": 64
+          "files": 19,
+          "lines": 2942,
+          "code": 2120
         },
         "JSON Config": {
-          "files": 10,
-          "lines": 5341,
-          "code": 5341
+          "files": 11,
+          "lines": 5398,
+          "code": 5398
+        },
+        "Text": {
+          "files": 1,
+          "lines": 119,
+          "code": 118
         },
         "JavaScript": {
           "files": 7,
-          "lines": 377,
-          "code": 291
+          "lines": 390,
+          "code": 272
         },
         "HTML": {
           "files": 1,
@@ -121,49 +121,57 @@
           "code": 52
         },
         "React (JSX)": {
-          "files": 14,
-          "lines": 2596,
-          "code": 2337
+          "files": 16,
+          "lines": 3265,
+          "code": 2953
         }
       }
     },
     "analytics": {
-      "total_sessions": 45,
-      "total_messages": 312,
-      "unique_projects": 5,
-      "avg_messages_per_session": 6.9,
-      "avg_session_duration_sec": 205.0,
+      "total_sessions": 2,
+      "total_messages": 80,
+      "unique_projects": 4,
+      "avg_messages_per_session": 40.0,
+      "avg_session_duration_sec": 468.8,
       "role_distribution": {
-        "user": 156,
-        "ai": 156
+        "user": 40,
+        "ai": 40
       },
-      "peak_hour": 8,
-      "peak_hour_count": 56,
-      "busiest_day": "2026-03-03",
-      "busiest_day_count": 92
+      "peak_hour": 7,
+      "peak_hour_count": 52,
+      "busiest_day": "2026-05-04",
+      "busiest_day_count": 80
     },
     "architecture": {
-      "total_python_functions": 46,
+      "total_python_functions": 61,
       "total_python_classes": 9,
-      "total_jsx_components": 12,
-      "avg_function_complexity": 3.09,
-      "avg_function_length": 18.5,
+      "total_jsx_components": 14,
+      "avg_function_complexity": 3.39,
+      "avg_function_length": 19.2,
       "most_complex_functions": [
         [
           "backend\\bot.py",
+          "ask_lumira",
+          483,
+          109,
+          16,
+          "sync"
+        ],
+        [
+          "backend\\bot.py",
           "is_gibberish",
-          251,
+          301,
           45,
           14,
           "sync"
         ],
         [
-          "backend\\bot.py",
-          "ask_lumira",
-          378,
-          99,
+          "backend\\routes\\files.py",
+          "convert_document_to_dataset",
+          329,
+          77,
           12,
-          "sync"
+          "async"
         ],
         [
           "backend\\analytics.py",
@@ -175,18 +183,10 @@
         ],
         [
           "backend\\routes\\files.py",
-          "upload_file",
-          49,
-          40,
-          7,
-          "async"
-        ],
-        [
-          "backend\\bot.py",
-          "match_small_talk",
-          361,
-          11,
-          6,
+          "_load_qr_status",
+          44,
+          21,
+          8,
           "sync"
         ]
       ],
@@ -201,30 +201,30 @@
           0
         ],
         [
+          "Dashboard.jsx",
+          408,
+          27.82,
+          6,
+          3,
+          0,
+          0
+        ],
+        [
+          "ChatView.jsx",
+          405,
+          26.76,
+          15,
+          4,
+          3,
+          0
+        ],
+        [
           "PhoneDemo.jsx",
           349,
           14.75,
           8,
           2,
           2,
-          0
-        ],
-        [
-          "ChatView.jsx",
-          305,
-          21.54,
-          4,
-          0,
-          2,
-          0
-        ],
-        [
-          "Dashboard.jsx",
-          271,
-          18.32,
-          2,
-          0,
-          0,
           0
         ],
         [
@@ -239,30 +239,31 @@
       ]
     },
     "dependencies": {
-      "python_total": 116,
+      "python_total": 118,
       "javascript_total": 19,
       "python_categories": {
-        "Utility": 102,
+        "Utility": 103,
         "Security / Config": 5,
         "AI / Vector Store": 7,
-        "Document Processing": 1,
+        "Document Processing": 2,
         "Web Framework": 1
       },
       "js_production": 5,
       "js_development": 14
     },
     "api_endpoints": {
-      "total_endpoints": 14,
+      "total_endpoints": 19,
       "by_method": {
-        "POST": 7,
+        "POST": 11,
         "GET": 6,
-        "DELETE": 1
+        "DELETE": 2
       },
       "by_category": {
-        "Analytics": 4,
+        "Analytics": 5,
         "Authentication": 2,
         "Chat / Voice": 3,
-        "File Management": 4,
+        "File Management": 7,
+        "Other": 1,
         "Health Check": 1
       },
       "endpoints": [
@@ -282,6 +283,12 @@
           "method": "GET",
           "path": "/api/analytics",
           "function": "analytics_all",
+          "category": "Analytics"
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/analytics/clear",
+          "function": "analytics_clear",
           "category": "Analytics"
         },
         {
@@ -328,6 +335,24 @@
         },
         {
           "method": "POST",
+          "path": "/api/files/{filename}/toggle-qr",
+          "function": "toggle_qr_status",
+          "category": "File Management"
+        },
+        {
+          "method": "POST",
+          "path": "/api/files/{filename}/destroy-qr",
+          "function": "destroy_qr",
+          "category": "File Management"
+        },
+        {
+          "method": "POST",
+          "path": "/api/files/{filename}/regenerate-qr",
+          "function": "regenerate_qr",
+          "category": "File Management"
+        },
+        {
+          "method": "POST",
           "path": "/api/upload",
           "function": "upload_file",
           "category": "File Management"
@@ -345,6 +370,12 @@
           "category": "File Management"
         },
         {
+          "method": "POST",
+          "path": "/api/convert",
+          "function": "convert_document_to_dataset",
+          "category": "Other"
+        },
+        {
           "method": "GET",
           "path": "/api/health",
           "function": "read_health",
@@ -353,8 +384,24 @@
       ]
     },
     "datasets": {
-      "total_datasets": 2,
+      "total_datasets": 6,
       "datasets": [
+        {
+          "name": ".qr_status.json",
+          "size_kb": 0.18
+        },
+        {
+          "name": "AGRICHAINdataset.pdf",
+          "size_kb": 80.69
+        },
+        {
+          "name": "Buspingdataset.pdf",
+          "size_kb": 82.99
+        },
+        {
+          "name": "GUARDdataset.pdf",
+          "size_kb": 82.71
+        },
         {
           "name": "InfoBotDataset.pdf",
           "size_kb": 197.83
@@ -365,11 +412,11 @@
         }
       ],
       "storage_kb": {
-        "Dataset Files": 318.62,
-        "ChromaDB Vector Store": 3456.32,
-        "Analytics Database": 88.0
+        "Dataset Files": 565.19,
+        "ChromaDB Vector Store": 4183.76,
+        "Analytics Database": 96.0
       },
-      "total_storage_kb": 3862.94
+      "total_storage_kb": 4844.95
     }
   }
 }

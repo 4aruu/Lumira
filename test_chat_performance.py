@@ -124,7 +124,7 @@ def run_query(base_url, query, active_file):
         "length": len(full_text),
         "response": full_text,
         "error": error,
-    }
+    }           
 
 
 def relevance_score(response, keywords):

@@ -1,13 +1,13 @@
 [
   {
-    "file": "analysis_log.txt",
+    "file": "lumira_project_audit.md",
     "component": "Project Root",
-    "language": "Text",
-    "total_lines": 0,
-    "code_lines": 0,
-    "comment_lines": 0,
-    "blank_lines": 0,
-    "size_kb": 0.0
+    "language": "Markdown",
+    "total_lines": 303,
+    "code_lines": 208,
+    "comment_lines": 28,
+    "blank_lines": 67,
+    "size_kb": 15.8
   },
   {
     "file": "performance_analysis.py",
@@ -28,6 +28,16 @@
     "comment_lines": 0,
     "blank_lines": 40,
     "size_kb": 2.03
+  },
+  {
+    "file": "test_chat_performance.py",
+    "component": "Project Root",
+    "language": "Python",
+    "total_lines": 270,
+    "code_lines": 205,
+    "comment_lines": 19,
+    "blank_lines": 46,
+    "size_kb": 10.93
   },
   {
     "file": "analysis_output\\analytics_summary.json",
@@ -63,11 +73,11 @@
     "file": "analysis_output\\codebase_file_details.json",
     "component": "Project Root",
     "language": "JSON Config",
-    "total_lines": 512,
-    "code_lines": 512,
+    "total_lines": 562,
+    "code_lines": 562,
     "comment_lines": 0,
     "blank_lines": 0,
-    "size_kb": 12.11
+    "size_kb": 13.29
   },
   {
     "file": "analysis_output\\codebase_summary.json",
@@ -113,41 +123,41 @@
     "file": "backend\\analytics.py",
     "component": "Backend / Core",
     "language": "Python",
-    "total_lines": 211,
-    "code_lines": 158,
-    "comment_lines": 14,
-    "blank_lines": 39,
-    "size_kb": 6.69
+    "total_lines": 221,
+    "code_lines": 164,
+    "comment_lines": 15,
+    "blank_lines": 42,
+    "size_kb": 6.94
   },
   {
     "file": "backend\\auth.py",
     "component": "Backend / Core",
     "language": "Python",
-    "total_lines": 202,
+    "total_lines": 201,
     "code_lines": 142,
     "comment_lines": 16,
-    "blank_lines": 44,
+    "blank_lines": 43,
     "size_kb": 6.3
   },
   {
     "file": "backend\\bot.py",
     "component": "Backend / Core",
     "language": "Python",
-    "total_lines": 489,
-    "code_lines": 342,
-    "comment_lines": 51,
-    "blank_lines": 96,
-    "size_kb": 17.06
+    "total_lines": 604,
+    "code_lines": 414,
+    "comment_lines": 81,
+    "blank_lines": 109,
+    "size_kb": 23.63
   },
   {
     "file": "backend\\ingest.py",
     "component": "Backend / Core",
     "language": "Python",
-    "total_lines": 54,
+    "total_lines": 57,
     "code_lines": 32,
-    "comment_lines": 10,
+    "comment_lines": 13,
     "blank_lines": 12,
-    "size_kb": 1.89
+    "size_kb": 2.11
   },
   {
     "file": "backend\\main.py",
@@ -163,21 +173,31 @@
     "file": "backend\\requirements.txt",
     "component": "Backend / Core",
     "language": "Text",
-    "total_lines": 116,
-    "code_lines": 116,
+    "total_lines": 119,
+    "code_lines": 118,
+    "comment_lines": 0,
+    "blank_lines": 1,
+    "size_kb": 4.67
+  },
+  {
+    "file": "backend\\Dataset\\.qr_status.json",
+    "component": "Backend / Core",
+    "language": "JSON Config",
+    "total_lines": 7,
+    "code_lines": 7,
     "comment_lines": 0,
     "blank_lines": 0,
-    "size_kb": 4.6
+    "size_kb": 0.18
   },
   {
     "file": "backend\\models\\schemas.py",
     "component": "Backend / Models",
     "language": "Python",
-    "total_lines": 24,
-    "code_lines": 14,
+    "total_lines": 26,
+    "code_lines": 16,
     "comment_lines": 0,
     "blank_lines": 10,
-    "size_kb": 0.39
+    "size_kb": 0.51
   },
   {
     "file": "backend\\models\\__init__.py",
@@ -193,11 +213,11 @@
     "file": "backend\\routes\\analytics_routes.py",
     "component": "Backend / Routes",
     "language": "Python",
-    "total_lines": 45,
-    "code_lines": 30,
-    "comment_lines": 2,
-    "blank_lines": 13,
-    "size_kb": 1.3
+    "total_lines": 62,
+    "code_lines": 44,
+    "comment_lines": 4,
+    "blank_lines": 14,
+    "size_kb": 1.92
   },
   {
     "file": "backend\\routes\\auth_routes.py",
@@ -213,21 +233,21 @@
     "file": "backend\\routes\\chat.py",
     "component": "Backend / Routes",
     "language": "Python",
-    "total_lines": 84,
-    "code_lines": 59,
-    "comment_lines": 8,
-    "blank_lines": 17,
-    "size_kb": 3.08
+    "total_lines": 92,
+    "code_lines": 65,
+    "comment_lines": 9,
+    "blank_lines": 18,
+    "size_kb": 3.49
   },
   {
     "file": "backend\\routes\\files.py",
     "component": "Backend / Routes",
     "language": "Python",
-    "total_lines": 131,
-    "code_lines": 92,
-    "comment_lines": 12,
-    "blank_lines": 27,
-    "size_kb": 4.45
+    "total_lines": 405,
+    "code_lines": 299,
+    "comment_lines": 31,
+    "blank_lines": 75,
+    "size_kb": 14.62
   },
   {
     "file": "backend\\routes\\health.py",
@@ -383,11 +403,11 @@
     "file": "frontend\\src\\App.jsx",
     "component": "Frontend / Core",
     "language": "React (JSX)",
-    "total_lines": 433,
-    "code_lines": 354,
-    "comment_lines": 33,
-    "blank_lines": 46,
-    "size_kb": 15.98
+    "total_lines": 653,
+    "code_lines": 554,
+    "comment_lines": 42,
+    "blank_lines": 57,
+    "size_kb": 24.62
   },
   {
     "file": "frontend\\src\\config.js",
@@ -443,11 +463,11 @@
     "file": "frontend\\src\\components\\ChatView.jsx",
     "component": "Frontend / Components",
     "language": "React (JSX)",
-    "total_lines": 304,
-    "code_lines": 292,
-    "comment_lines": 0,
-    "blank_lines": 12,
-    "size_kb": 21.54
+    "total_lines": 404,
+    "code_lines": 379,
+    "comment_lines": 3,
+    "blank_lines": 22,
+    "size_kb": 26.76
   },
   {
     "file": "frontend\\src\\components\\CornerLights.jsx",
@@ -463,11 +483,11 @@
     "file": "frontend\\src\\components\\Dashboard.jsx",
     "component": "Frontend / Components",
     "language": "React (JSX)",
-    "total_lines": 270,
-    "code_lines": 253,
+    "total_lines": 407,
+    "code_lines": 388,
     "comment_lines": 0,
-    "blank_lines": 17,
-    "size_kb": 18.32
+    "blank_lines": 19,
+    "size_kb": 27.82
   },
   {
     "file": "frontend\\src\\components\\DatasetNotFound.jsx",
@@ -530,6 +550,26 @@
     "size_kb": 14.75
   },
   {
+    "file": "frontend\\src\\components\\QrUnavailable.jsx",
+    "component": "Frontend / Components",
+    "language": "React (JSX)",
+    "total_lines": 102,
+    "code_lines": 92,
+    "comment_lines": 0,
+    "blank_lines": 10,
+    "size_kb": 5.49
+  },
+  {
+    "file": "frontend\\src\\components\\ThankYou.jsx",
+    "component": "Frontend / Components",
+    "language": "React (JSX)",
+    "total_lines": 110,
+    "code_lines": 102,
+    "comment_lines": 0,
+    "blank_lines": 8,
+    "size_kb": 5.33
+  },
+  {
     "file": "frontend\\src\\components\\WaterFlow.jsx",
     "component": "Frontend / Components",
     "language": "React (JSX)",
@@ -543,20 +583,20 @@
     "file": "frontend\\src\\hooks\\useAudio.js",
     "component": "Frontend / Hooks",
     "language": "JavaScript",
-    "total_lines": 164,
-    "code_lines": 115,
-    "comment_lines": 31,
-    "blank_lines": 18,
-    "size_kb": 7.0
+    "total_lines": 153,
+    "code_lines": 81,
+    "comment_lines": 48,
+    "blank_lines": 24,
+    "size_kb": 5.66
   },
   {
     "file": "frontend\\src\\hooks\\useRecorder.js",
     "component": "Frontend / Hooks",
     "language": "JavaScript",
-    "total_lines": 119,
-    "code_lines": 86,
-    "comment_lines": 17,
-    "blank_lines": 16,
-    "size_kb": 4.46
+    "total_lines": 143,
+    "code_lines": 101,
+    "comment_lines": 24,
+    "blank_lines": 18,
+    "size_kb": 5.28
   }
 ]
