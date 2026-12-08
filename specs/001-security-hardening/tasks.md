@@ -310,7 +310,7 @@ description: "Task list for Security Hardening (PR 2)"
   - generate `JWT_SECRET` with Python `secrets.token_urlsafe(48)` and append it to `backend/.env` only if no `JWT_SECRET=` line has a value
   - print a warning naming `EXHIBITOR_EMAILS` if it's missing or blank
   - run it twice and confirm the second run changes nothing
-- [ ] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
+- [X] T051 Grep `backend/core`, `backend/services/otp.py`, `backend/services/email.py` and `backend/routes/auth_routes.py` for `print(`, and for logging of `otp`, `code`, `token` or `secret` values (spec FR-016). Add one test that triggers a send failure and asserts the code isn't in the captured logs.
 - [ ] T052 Run quickstart.md end to end (steps 1–8, including 4b), including the **tunnel check in step 8** (research R6). Record the tunnel product and whether `X-Forwarded-For` arrives, for the PR description.
 - [ ] T053 Measure chat time to first byte (spec SC-005). Warm Ollama with one throwaway request, then send 10 identical `POST /api/chat` requests for an active project with `curl.exe -s -o NUL -w "%{time_starttransfer}"`, first on `feat/pr1-foundations`, then on this branch, on the same machine. Record both medians in the PR description; this branch's median must be no more than 50 ms above PR 1's.
 - [ ] T054 Run `/speckit-converge` until it reports converged (constitution workflow), and implement any tasks it appends.
