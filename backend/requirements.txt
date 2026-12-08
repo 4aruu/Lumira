@@ -14,13 +14,13 @@ python-docx==1.2.0
 fastembed==0.7.4
 faster-whisper==1.2.1
 edge-tts==7.2.7
-ollama==0.5.4
+ollama==0.6.5
 
 # legacy — removed in PR 5
 langchain==1.2.0
 langchain-core==1.2.6
 langchain-community==0.4.1
 langchain-chroma==1.1.0
-langchain-ollama==0.3.8
+langchain-ollama==1.0.1
 langchain-text-splitters==1.1.0
 chromadb==1.4.0
