@@ -99,6 +99,37 @@ def test_env_example_placeholders_fail_validation():
         Settings(_env_file=None, **{k.lower(): v for k, v in example.items() if v is not None})
 
 
+EXAMPLE_PATH = Path(__file__).resolve().parents[1] / ".env.example"
+VALID_REQUIRED = {
+    "SMTP_EMAIL": "booth@example.com",
+    "SMTP_PASSWORD": "app-password",
+    "JWT_SECRET": "s" * 64,
+    "EXHIBITOR_EMAILS": "exhibitor@example.com",
+}
+
+
+@pytest.mark.parametrize("blank", ["JWT_SECRET", "EXHIBITOR_EMAILS"])
+def test_env_example_security_blanks_fail(blank):
+    from dotenv import dotenv_values
+
+    from core.config import Settings
+
+    example = dotenv_values(EXAMPLE_PATH)
+    assert example.get(blank) == "", f"{blank}= must be a required blank in .env.example"
+    values = {**example, **VALID_REQUIRED, blank: ""}
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None, **{k.lower(): v for k, v in values.items() if v is not None})
+    assert blank.lower() in str(exc.value)
+
+
+def test_env_example_mentions_every_setting():
+    from core.config import Settings
+
+    text = EXAMPLE_PATH.read_text("utf-8")
+    missing = [name.upper() for name in Settings.model_fields if name.upper() not in text]
+    assert missing == []
+
+
 # --- PR 2 security settings (data-model.md, Settings table) ---
 
 RATE_LIMIT_DEFAULTS = {

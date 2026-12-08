@@ -302,7 +302,7 @@ description: "Task list for Security Hardening (PR 2)"
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T049 [P] Update `backend/.env.example`:
+- [X] T049 [P] Update `backend/.env.example`:
   - `JWT_SECRET=` and `EXHIBITOR_EMAILS=` as required blanks with comments
   - commented optional lines for `MAX_UPLOAD_MB`, `STT_ENABLED` and the `RATE_LIMIT_*` settings
   - extend the T003 placeholder test so blank values fail
