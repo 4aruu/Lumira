@@ -306,7 +306,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `JWT_SECRET=` and `EXHIBITOR_EMAILS=` as required blanks with comments
   - commented optional lines for `MAX_UPLOAD_MB`, `STT_ENABLED` and the `RATE_LIMIT_*` settings
   - extend the T003 placeholder test so blank values fail
-- [ ] T050 [P] Update `scripts/setup.ps1`:
+- [X] T050 [P] Update `scripts/setup.ps1`:
   - generate `JWT_SECRET` with Python `secrets.token_urlsafe(48)` and append it to `backend/.env` only if no `JWT_SECRET=` line has a value
   - print a warning naming `EXHIBITOR_EMAILS` if it's missing or blank
   - run it twice and confirm the second run changes nothing

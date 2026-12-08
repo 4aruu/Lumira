@@ -33,6 +33,8 @@ if (-not (Test-Path $EnvFile)) {
 } else {
     Write-Host "backend\.env found"
 }
+# JWT_SECRET is generated once (never overwritten); EXHIBITOR_EMAILS is checked
+& (Join-Path $PSScriptRoot "ensure-env.ps1") -EnvFile $EnvFile -Python $Python
 
 # 4. Database migrations
 Push-Location $Backend
