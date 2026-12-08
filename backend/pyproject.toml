@@ -1,0 +1,29 @@
+# Tool configuration only (no packaging).
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+# Legacy modules, excluded until the PR that rewrites them removes their entry.
+extend-exclude = [
+    "bot.py",                       # PR 5
+    "ingest.py",                    # PR 3
+    "analytics.py",                 # PR 6
+    "auth.py",                      # PR 2
+    "Utils",                        # PR 5
+    "services",                     # PR 5
+    "models",                       # PR 3
+    "routes/chat.py",               # PR 5
+    "routes/files.py",              # PR 3
+    "routes/analytics_routes.py",   # PR 6
+    "routes/auth_routes.py",        # PR 2
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "LOG"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

@@ -21,6 +21,7 @@ env/
 *.db-shm
 *.db-wal
 *.sqlite3
+backend/data/
 
 # ---------- ChromaDB / Vector Store ----------
 backend/chroma_db/
