@@ -4,6 +4,23 @@ import { apiFetch } from '../api';
 // Must match VOICE_MAP keys in backend/services/tts_service.py (unknown voices get 422).
 const VOICES = ['ava', 'andrew', 'emma', 'brian', 'jenny', 'aria'];
 
+// Must match the GET /api/speak text limit (models.schemas.MAX_TEXT_LENGTH).
+const MAX_SPEAK_CHARS = 1000;
+
+/** Split text into pieces of at most MAX_SPEAK_CHARS, preferring to break at whitespace. */
+export function splitForSpeech(text) {
+    const pieces = [];
+    let rest = text.trim();
+    while (rest.length > MAX_SPEAK_CHARS) {
+        const cut = rest.lastIndexOf(' ', MAX_SPEAK_CHARS);
+        const at = cut > 0 ? cut : MAX_SPEAK_CHARS;
+        pieces.push(rest.slice(0, at));
+        rest = rest.slice(at).trim();
+    }
+    if (rest) pieces.push(rest);
+    return pieces;
+}
+
 /**
  * useAudio — cross-platform TTS playback hook.
  *
@@ -87,6 +104,12 @@ export default function useAudio() {
      */
     const speakText = useCallback((text) => {
         if (!text?.trim()) return;
+        // The server refuses text over MAX_SPEAK_CHARS with 422, which would leave a long
+        // unpunctuated stretch silent: queue it in pieces instead, in order.
+        if (text.length > MAX_SPEAK_CHARS) {
+            splitForSpeech(text).forEach((piece) => speakText(piece));
+            return;
+        }
 
         const myGeneration = generationRef.current;
 
