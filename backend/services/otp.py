@@ -12,7 +12,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.config import Settings
@@ -88,19 +88,21 @@ class OtpService:
         now = self._now()
         with self._sessions.begin() as session:
             row = session.get(Otp, otp_id)
-            if row is None or row.consumed_at is not None or now > row.expires_at:
+            if row is None:
                 raise InvalidCode
-            if row.attempts >= MAX_ATTEMPTS:
-                raise InvalidCode
-            if not hmac.compare_digest(row.otp_hash, self._hash(code)):
-                row.attempts += 1
-                session.flush()
-                failed = True
-            else:
-                row.consumed_at = now
-                failed = False
-            email = row.email
-        if failed:
+            email, matches = row.email, hmac.compare_digest(row.otp_hash, self._hash(code))
+            # The read above is not a lock, so the limits are re-checked inside one
+            # conditional UPDATE: concurrent guesses can neither lose an attempt nor
+            # consume the same code twice.
+            usable = (
+                Otp.id == otp_id,
+                Otp.consumed_at.is_(None),
+                Otp.attempts < MAX_ATTEMPTS,
+                Otp.expires_at >= now,
+            )
+            change = {"consumed_at": now} if matches else {"attempts": Otp.attempts + 1}
+            updated = session.execute(update(Otp).where(*usable).values(**change)).rowcount
+        if not matches or updated != 1:
             raise InvalidCode
         # A row for an unlisted email (or one removed since) can never produce a token.
         if email not in self._settings.exhibitor_emails:

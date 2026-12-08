@@ -167,3 +167,60 @@ def test_unknown_id_is_refused(service):
 
     with pytest.raises(InvalidCode):
         service.verify("0" * 32, "123456")
+
+
+# --- T055 review: verify must be atomic under concurrent requests (FR-003) ---
+
+
+def _race(service, monkeypatch, otp_id, codes):
+    """Run verify for each code at once, with the hash slowed so reads overlap writes."""
+    import threading
+    import time
+
+    from services.otp import InvalidCode
+
+    real_hash = service._hash
+
+    def slow_hash(code):
+        time.sleep(0.05)
+        return real_hash(code)
+
+    monkeypatch.setattr(service, "_hash", slow_hash)
+    barrier = threading.Barrier(len(codes))
+    results: list[str] = []
+
+    def attempt(code):
+        barrier.wait()
+        try:
+            results.append(service.verify(otp_id, code))
+        except InvalidCode:
+            results.append("invalid")
+
+    threads = [threading.Thread(target=attempt, args=(c,)) for c in codes]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
+def _wrong(code):
+    return f"{(int(code) + 1) % 1_000_000:06d}"
+
+
+def test_concurrent_wrong_guesses_still_lock_after_five(service, engine, monkeypatch):
+    otp_id, code = service.issue(LISTED)
+    results = _race(service, monkeypatch, otp_id, [_wrong(code)] * 20)
+    assert results == ["invalid"] * 20
+    (row,) = _rows(engine)
+    assert row.attempts == 5  # every counted guess is recorded; none lost
+    from services.otp import InvalidCode
+
+    with pytest.raises(InvalidCode):
+        service.verify(otp_id, code)  # locked: the right code no longer works
+
+
+def test_concurrent_right_guesses_sign_in_once(service, monkeypatch):
+    otp_id, code = service.issue(LISTED)
+    results = _race(service, monkeypatch, otp_id, [code] * 4)
+    assert sorted(results) == sorted([LISTED] + ["invalid"] * 3)
