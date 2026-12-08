@@ -54,7 +54,7 @@ description: "Task list for Security Hardening (PR 2)"
   - `backend/services/stt_service.py`: expose `load_stt_model()`, which sets the module-level `stt_model`
   - `backend/main.py`: `create_app()` calls it in a lifespan startup hook when `settings.stt_enabled`
   - `backend/routes/chat.py`: read `stt_service.stt_model` at request time instead of importing the name
-- [ ] T007 Add shared fixtures to `backend/tests/conftest.py`:
+- [X] T007 Add shared fixtures to `backend/tests/conftest.py`:
   - `app` (`create_app(get_settings())` under `settings_env`)
   - `client` (`TestClient`)
   - `make_token(email, *, exp_delta=timedelta(hours=12), secret=None)`

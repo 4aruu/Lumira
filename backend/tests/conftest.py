@@ -1,5 +1,7 @@
 import logging
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -38,3 +40,74 @@ def restore_root_logger() -> Iterator[None]:
             handler.close()
     root.handlers[:] = handlers
     root.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def isolated_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    """Point every legacy storage path at tmp_path, for every test; yields the Dataset dir.
+
+    routes/files.py delete_file still builds its Dataset and chroma_db paths inline, so tests
+    may only reach it with filenames absent from this folder (404 before any write).
+    """
+    import analytics
+    from routes import analytics_routes, chat, files
+
+    dataset = tmp_path / "Dataset"
+    dataset.mkdir()
+    monkeypatch.setattr(files, "_get_upload_dir", lambda: str(dataset))
+    monkeypatch.setattr(analytics_routes, "_DATASET_DIR", str(dataset))
+    monkeypatch.setattr(chat, "_BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(analytics, "DB_PATH", str(tmp_path / "analytics.db"))
+    # The connection is cached per thread, and the test client reuses worker threads, so a
+    # fresh thread-local drops every cached connection (they close when garbage collected).
+    monkeypatch.setattr(analytics, "_local", threading.local())
+    # analytics.py creates its tables at import, in the real database only.
+    analytics.init_db()
+    yield dataset
+    conn = getattr(analytics._local, "conn", None)
+    if conn is not None:
+        conn.close()
+
+
+@pytest.fixture
+def app(settings_env: Path, restore_root_logger: None):
+    from core.config import get_settings
+    from main import create_app
+
+    return create_app(get_settings())
+
+
+@pytest.fixture
+def client(app):
+    from fastapi.testclient import TestClient
+
+    return TestClient(app)
+
+
+@pytest.fixture
+def make_token(settings_env: Path) -> Callable[..., str]:
+    import jwt
+
+    from core.config import get_settings
+
+    def _make(
+        email: str, *, exp_delta: timedelta = timedelta(hours=12), secret: str | None = None
+    ) -> str:
+        now = datetime.now(UTC)
+        payload = {
+            "sub": email,
+            "iat": int(now.timestamp()),
+            "exp": int((now + exp_delta).timestamp()),
+        }
+        key = secret or get_settings().jwt_secret.get_secret_value()
+        return jwt.encode(payload, key, algorithm="HS256")
+
+    return _make
+
+
+@pytest.fixture
+def auth_headers(make_token: Callable[..., str]) -> Callable[..., dict[str, str]]:
+    def _headers(email: str = "exhibitor@example.com") -> dict[str, str]:
+        return {"Authorization": f"Bearer {make_token(email)}"}
+
+    return _headers
