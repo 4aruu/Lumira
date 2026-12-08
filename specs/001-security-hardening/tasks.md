@@ -61,16 +61,16 @@ description: "Task list for Security Hardening (PR 2)"
   - `auth_headers(email="exhibitor@example.com")`
   - `isolated_storage` (autouse, every test): monkeypatches `routes.files._get_upload_dir` to return `tmp_path / "Dataset"`, `routes.analytics_routes._DATASET_DIR` to that same folder, `routes.chat._BASE_DIR` to `tmp_path`, and `analytics.DB_PATH` to `tmp_path / "analytics.db"`. It closes and clears `analytics._local.conn` before and after each test, because the connection is cached per thread, then calls `analytics.init_db()` so the temp database has its tables (`analytics.py:221` creates them at import, but only in the real `backend/analytics.db`; that import-time call creates missing tables and deletes nothing). Note: `routes/files.py` `delete_file` still builds its `Dataset` and `chroma_db` paths inline, so tests must reach it only with filenames absent from the temp folder (404 before any write).
   - a guard test, `backend/tests/test_isolation.py`: under the fixture, `files._get_upload_dir()`, `analytics_routes._DATASET_DIR` and the file behind `analytics._get_conn()` all resolve inside `tmp_path`; it fails if any points at the real `backend/` tree.
-- [ ] T008 [P] Write failing tests in `backend/tests/test_security.py` for `create_access_token` and `verify_access_token` (data-model.md, access token):
+- [X] T008 [P] Write failing tests in `backend/tests/test_security.py` for `create_access_token` and `verify_access_token` (data-model.md, access token):
   - the claims are `sub`, `iat` and `exp` = `iat` + 43200
   - each of these raises one `AuthError`: a wrong secret, the `none` algorithm, an expired token, a missing `exp`/`iat`/`sub`, or a tampered payload
   - a `sub` that isn't in `Settings.exhibitor_emails` at verify time is rejected
-- [ ] T009 Implement `backend/core/security.py`:
+- [X] T009 Implement `backend/core/security.py`:
   - `create_access_token(email, settings)`
   - `verify_access_token(token, settings) -> str`, using HS256 only, `require=["exp","iat","sub"]`, and the allowlist re-check (research R2, R3)
   - the FastAPI dependencies `require_exhibitor` (401 `{"detail":"Not authenticated"}` with `WWW-Authenticate: Bearer`) and `optional_exhibitor` (returns `None` on a missing or invalid token)
   - the `PUBLIC_API_ROUTES` set, copied from contracts/http-api.md
-- [ ] T010 Write `backend/tests/test_route_table.py` (spec FR-007). It walks `app.routes` for paths starting with `/api` and asserts each `(method, path)` is either in `PUBLIC_API_ROUTES` or has `require_exhibitor` somewhere in its dependant tree, and never both. It also asserts every entry in `PUBLIC_API_ROUTES` exists. Expected result now: it **fails**, listing the 10 unprotected admin routes. Mark it `xfail(strict=True)` with the reason "protected in US1", and remove the mark in T023.
+- [X] T010 Write `backend/tests/test_route_table.py` (spec FR-007). It walks `app.routes` for paths starting with `/api` and asserts each `(method, path)` is either in `PUBLIC_API_ROUTES` or has `require_exhibitor` somewhere in its dependant tree, and never both. It also asserts every entry in `PUBLIC_API_ROUTES` exists. Expected result now: it **fails**, listing the 10 unprotected admin routes. Mark it `xfail(strict=True)` with the reason "protected in US1", and remove the mark in T023.
 
 **Checkpoint**:
 - The settings are validated.
