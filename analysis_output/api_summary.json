@@ -1,15 +1,16 @@
 {
-  "total_endpoints": 14,
+  "total_endpoints": 19,
   "by_method": {
-    "POST": 7,
+    "POST": 11,
     "GET": 6,
-    "DELETE": 1
+    "DELETE": 2
   },
   "by_category": {
-    "Analytics": 4,
+    "Analytics": 5,
     "Authentication": 2,
     "Chat / Voice": 3,
-    "File Management": 4,
+    "File Management": 7,
+    "Other": 1,
     "Health Check": 1
   },
   "endpoints": [
@@ -29,6 +30,12 @@
       "method": "GET",
       "path": "/api/analytics",
       "function": "analytics_all",
+      "category": "Analytics"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/analytics/clear",
+      "function": "analytics_clear",
       "category": "Analytics"
     },
     {
@@ -75,6 +82,24 @@
     },
     {
       "method": "POST",
+      "path": "/api/files/{filename}/toggle-qr",
+      "function": "toggle_qr_status",
+      "category": "File Management"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/{filename}/destroy-qr",
+      "function": "destroy_qr",
+      "category": "File Management"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/{filename}/regenerate-qr",
+      "function": "regenerate_qr",
+      "category": "File Management"
+    },
+    {
+      "method": "POST",
       "path": "/api/upload",
       "function": "upload_file",
       "category": "File Management"
@@ -90,6 +115,12 @@
       "path": "/api/files/{filename}",
       "function": "delete_file",
       "category": "File Management"
+    },
+    {
+      "method": "POST",
+      "path": "/api/convert",
+      "function": "convert_document_to_dataset",
+      "category": "Other"
     },
     {
       "method": "GET",

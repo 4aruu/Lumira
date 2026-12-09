@@ -1,25 +1,33 @@
 {
-  "total_python_functions": 46,
+  "total_python_functions": 61,
   "total_python_classes": 9,
-  "total_jsx_components": 12,
-  "avg_function_complexity": 3.09,
-  "avg_function_length": 18.5,
+  "total_jsx_components": 14,
+  "avg_function_complexity": 3.39,
+  "avg_function_length": 19.2,
   "most_complex_functions": [
     [
       "backend\\bot.py",
+      "ask_lumira",
+      483,
+      109,
+      16,
+      "sync"
+    ],
+    [
+      "backend\\bot.py",
       "is_gibberish",
-      251,
+      301,
       45,
       14,
       "sync"
     ],
     [
-      "backend\\bot.py",
-      "ask_lumira",
-      378,
-      99,
+      "backend\\routes\\files.py",
+      "convert_document_to_dataset",
+      329,
+      77,
       12,
-      "sync"
+      "async"
     ],
     [
       "backend\\analytics.py",
@@ -31,18 +39,10 @@
     ],
     [
       "backend\\routes\\files.py",
-      "upload_file",
-      49,
-      40,
-      7,
-      "async"
-    ],
-    [
-      "backend\\bot.py",
-      "match_small_talk",
-      361,
-      11,
-      6,
+      "_load_qr_status",
+      44,
+      21,
+      8,
       "sync"
     ]
   ],
@@ -57,30 +57,30 @@
       0
     ],
     [
+      "Dashboard.jsx",
+      408,
+      27.82,
+      6,
+      3,
+      0,
+      0
+    ],
+    [
+      "ChatView.jsx",
+      405,
+      26.76,
+      15,
+      4,
+      3,
+      0
+    ],
+    [
       "PhoneDemo.jsx",
       349,
       14.75,
       8,
       2,
       2,
-      0
-    ],
-    [
-      "ChatView.jsx",
-      305,
-      21.54,
-      4,
-      0,
-      2,
-      0
-    ],
-    [
-      "Dashboard.jsx",
-      271,
-      18.32,
-      2,
-      0,
-      0,
       0
     ],
     [

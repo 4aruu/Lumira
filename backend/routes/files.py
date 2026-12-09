@@ -4,7 +4,13 @@ import shutil
 import json
 import tempfile
 
-from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException
+from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Request
+from starlette.concurrency import run_in_threadpool
+
+from core.config import get_settings
+from core.ratelimit import ip_limit
+from core.security import require_exhibitor
+from services.upload_validation import InvalidUpload, check_content
 from langchain_chroma import Chroma
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 
@@ -13,8 +19,6 @@ from ingest import ingest_document
 router = APIRouter()
 
 # --- Constants ---
-MAX_FILE_SIZE_MB = 50
-MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf"}
 CONVERT_ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx"}
 
@@ -76,6 +80,17 @@ def _get_qr_state(filename: str) -> str:
     return status.get(filename, "inactive")
 
 
+def project_qr_state(filename: str) -> str:
+    """'active' | 'inactive' | 'destroyed' for an existing dataset, else 'missing'.
+
+    Shared by /exists and the visitor heartbeat (US6) so the two can't drift.
+    """
+    safe_name = _sanitize_filename(filename)
+    if not os.path.isfile(os.path.join(_get_upload_dir(), safe_name)):
+        return "missing"
+    return _get_qr_state(safe_name)
+
+
 def _is_qr_active(filename: str) -> bool:
     """Return True only if the file's QR is in 'active' state."""
     return _get_qr_state(filename) == "active"
@@ -94,13 +109,13 @@ def _sanitize_filename(filename: str) -> str:
 
 
 @router.get("/api/files/{filename}/exists")
-def check_file_exists(filename: str):
+@ip_limit("rate_limit_exists_ip")
+def check_file_exists(request: Request, filename: str):
     """Check if a dataset file exists and return its QR lifecycle state."""
-    upload_dir = _get_upload_dir()
     safe_name = _sanitize_filename(filename)
-    file_path = os.path.join(upload_dir, safe_name)
-    exists = os.path.isfile(file_path)
-    qr_state = _get_qr_state(safe_name) if exists else "destroyed"
+    state = project_qr_state(safe_name)
+    exists = state != "missing"
+    qr_state = state if exists else "destroyed"  # legacy value for a missing file
     return {
         "exists": exists,
         "filename": safe_name,
@@ -109,7 +124,7 @@ def check_file_exists(filename: str):
     }
 
 
-@router.post("/api/files/{filename}/toggle-qr")
+@router.post("/api/files/{filename}/toggle-qr", dependencies=[Depends(require_exhibitor)])
 def toggle_qr_status(filename: str):
     """Toggle a file's QR between active and inactive. Cannot toggle destroyed QRs."""
     upload_dir = _get_upload_dir()
@@ -132,7 +147,7 @@ def toggle_qr_status(filename: str):
     return {"filename": safe_name, "qr_active": new_state == "active", "qr_state": new_state}
 
 
-@router.post("/api/files/{filename}/destroy-qr")
+@router.post("/api/files/{filename}/destroy-qr", dependencies=[Depends(require_exhibitor)])
 def destroy_qr(filename: str):
     """Permanently destroy a QR. This is irreversible — the QR link becomes permanently dead."""
     upload_dir = _get_upload_dir()
@@ -149,7 +164,7 @@ def destroy_qr(filename: str):
     return {"filename": safe_name, "qr_active": False, "qr_state": "destroyed"}
 
 
-@router.post("/api/files/{filename}/regenerate-qr")
+@router.post("/api/files/{filename}/regenerate-qr", dependencies=[Depends(require_exhibitor)])
 def regenerate_qr(filename: str):
     """Regenerate a destroyed QR — resets it to 'inactive' for a fresh event cycle.
     The dataset and analytics are preserved; only the QR access state is reset."""
@@ -171,7 +186,25 @@ def regenerate_qr(filename: str):
     return {"filename": safe_name, "qr_active": False, "qr_state": "inactive"}
 
 
-@router.post("/api/upload")
+async def _read_checked_upload(file: UploadFile, ext: str) -> bytes:
+    """Read an upload and check its size and content (research R7) before anything is saved."""
+    max_mb = get_settings().max_upload_mb
+    content = await file.read()
+    if len(content) > max_mb * 1024 * 1024:
+        raise HTTPException(
+            413,
+            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {max_mb} MB."
+        )
+    if len(content) == 0:
+        raise HTTPException(400, "File is empty.")
+    try:
+        await run_in_threadpool(check_content, ext, content)  # pypdf parsing is CPU-bound
+    except InvalidUpload as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return content
+
+
+@router.post("/api/upload", dependencies=[Depends(require_exhibitor)])
 async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
     # --- Validate file extension ---
     if not file.filename:
@@ -195,16 +228,7 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
             f"A file named \"{safe_name}\" already exists. Delete it first or rename your file."
         )
 
-    # --- Read and validate file size ---
-    content = await file.read()
-    if len(content) > MAX_FILE_SIZE_BYTES:
-        raise HTTPException(
-            413,
-            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {MAX_FILE_SIZE_MB} MB."
-        )
-
-    if len(content) == 0:
-        raise HTTPException(400, "File is empty.")
+    content = await _read_checked_upload(file, ext)
 
     # --- Save file ---
     with open(file_path, "wb") as buffer:
@@ -214,7 +238,7 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
     return {"status": "File uploaded successfully", "filename": safe_name}
 
 
-@router.get("/api/files")
+@router.get("/api/files", dependencies=[Depends(require_exhibitor)])
 def list_files():
     upload_dir = _get_upload_dir()
     qr_status = _load_qr_status()
@@ -239,11 +263,11 @@ def list_files():
         return {"files": []}
 
 
-@router.delete("/api/files/{filename}")
+@router.delete("/api/files/{filename}", dependencies=[Depends(require_exhibitor)])
 def delete_file(filename: str):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     safe_name = _sanitize_filename(filename)
-    file_path = os.path.join(base_dir, "Dataset", safe_name)
+    file_path = os.path.join(_get_upload_dir(), safe_name)
     db_path = os.path.join(base_dir, "chroma_db")
 
     # --- Check file exists ---
@@ -325,7 +349,7 @@ def _convert_text_to_dataset_pdf(text: str, output_path: str, original_name: str
     pdf.output(output_path)
 
 
-@router.post("/api/convert")
+@router.post("/api/convert", dependencies=[Depends(require_exhibitor)])
 async def convert_document_to_dataset(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...)
@@ -346,14 +370,7 @@ async def convert_document_to_dataset(
             f"Unsupported file type '{ext}'. Allowed: PDF, TXT, DOCX."
         )
 
-    content = await file.read()
-    if len(content) == 0:
-        raise HTTPException(400, "File is empty.")
-    if len(content) > MAX_FILE_SIZE_BYTES:
-        raise HTTPException(
-            413,
-            f"File too large ({len(content) / (1024 * 1024):.1f} MB). Maximum is {MAX_FILE_SIZE_MB} MB."
-        )
+    content = await _read_checked_upload(file, ext)
 
     # Build output dataset name (always a .pdf in the Dataset dir)
     base_name = re.sub(r'\.[^.]+$', '', _sanitize_filename(file.filename))

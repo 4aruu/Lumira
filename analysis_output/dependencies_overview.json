@@ -1,11 +1,11 @@
 {
-  "python_total": 116,
+  "python_total": 118,
   "javascript_total": 19,
   "python_categories": {
-    "Utility": 102,
+    "Utility": 103,
     "Security / Config": 5,
     "AI / Vector Store": 7,
-    "Document Processing": 1,
+    "Document Processing": 2,
     "Web Framework": 1
   },
   "js_production": 5,

@@ -1,19 +1,19 @@
 Metric,Value
-Total Source Files,56
-Total Lines of Code,9822
-Total Lines (incl. blanks/comments),10859
-Code-to-Comment Ratio,30.69
-Avg Lines per File,193.9
-Python Dependencies,116
+Total Source Files,60
+Total Lines of Code,11198
+Total Lines (incl. blanks/comments),12602
+Code-to-Comment Ratio,24.4
+Avg Lines per File,210.0
+Python Dependencies,118
 JavaScript Dependencies,19
-API Endpoints,14
-Python Functions,46
+API Endpoints,19
+Python Functions,61
 Python Classes,9
-React Components,12
-Avg Function Complexity,3.09
-Uploaded Datasets,2
-Total Storage (KB),3862.94
-Total Visitor Sessions,45
-Total Chat Messages,312
-Avg Messages per Session,6.9
-Avg Session Duration (sec),205.0
+React Components,14
+Avg Function Complexity,3.39
+Uploaded Datasets,6
+Total Storage (KB),4844.95
+Total Visitor Sessions,2
+Total Chat Messages,80
+Avg Messages per Session,40.0
+Avg Session Duration (sec),468.8

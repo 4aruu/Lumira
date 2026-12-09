@@ -4,7 +4,8 @@ import {
     QrCode as QrIcon, Sparkles, LogOut, Trash2, RefreshCw, Play,
     Users, MessageSquare, Clock, Activity, X, Eraser, BookOpen, Loader, Power, Skull, RefreshCcw
 } from 'lucide-react';
-import { CLIENT_URL, API_BASE_URL } from '../config';
+import { CLIENT_URL } from '../config';
+import { apiFetch } from '../api';
 import AnimatedQR from './AnimatedQR';
 
 const Dashboard = ({
@@ -187,11 +188,11 @@ const Dashboard = ({
                         try {
                             const formData = new FormData();
                             formData.append('file', file);
-                            const res = await fetch(`${API_BASE_URL}/api/convert`, {
-                                method: 'POST', body: formData
+                            const res = await apiFetch('/api/convert', {
+                                auth: true, method: 'POST', body: formData
                             });
-                            const data = await res.json();
-                            if (!res.ok) throw new Error(data.detail || 'Conversion failed');
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Conversion failed');
                             setConvertStatus({ type: 'success', msg: `✅ "${data.dataset_filename}" created from ${(data.characters_extracted / 1000).toFixed(1)}k characters. Ingesting now…` });
                             onConvertFile && onConvertFile();
                         } catch (err) {

@@ -115,3 +115,5 @@ websockets,==15.0.1,Utility,Python
 yarl,==1.20.1,Utility,Python
 zipp,==3.23.0,Utility,Python
 zstandard,==0.25.0,Utility,Python
+fpdf2,>=2.8.0,Document Processing,Python
+python-docx,>=1.2.0,Utility,Python

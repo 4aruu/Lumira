@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { API_BASE_URL } from './config';
+import { apiFetch, clearToken, newSessionId, onAuthExpired } from './api';
 
 // --- Components ---
 import MouseGlow from './components/MouseGlow';
@@ -23,6 +23,7 @@ export default function App() {
   const [isLocked, setIsLocked] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [authExpiredMessage, setAuthExpiredMessage] = useState('');
 
   const [files, setFiles] = useState([]);
   const [activeFile, setActiveFile] = useState(null);
@@ -44,6 +45,7 @@ export default function App() {
   const [analyticsData, setAnalyticsData] = useState(null);
   const sessionIdRef = useRef(null);
   const heartbeatRef = useRef(null);
+  const visitorProjectRef = useRef(null);
 
   // --- Abort Controller ---
   const abortControllerRef = useRef(null);
@@ -52,13 +54,23 @@ export default function App() {
   const { speakText, stopAudio, unlockAudio } = useAudio();
   const { isListening, startRecording, stopRecording, cancelRecording, setOnRecordComplete } = useRecorder();
 
-  // --- Init ---
-  useEffect(() => { fetchUploadedFiles(); fetchAnalytics(); }, []);
+  // --- Sign-in expiry: any refused exhibitor call returns to login with a message ---
+  useEffect(() => {
+    onAuthExpired(() => {
+      stopEverything();
+      setIsAdmin(false);
+      setFiles([]);
+      setAnalyticsData(null);
+      setAuthExpiredMessage('Your session has expired. Please sign in again.');
+      setView('exhibitor-login');
+    });
+    return () => onAuthExpired(null);
+  }, []);
 
   // --- Analytics ---
   const fetchAnalytics = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/analytics`);
+      const res = await apiFetch('/api/analytics', { auth: true });
       if (res.ok) setAnalyticsData(await res.json());
     } catch (e) { console.error('Analytics fetch error:', e); }
     // Also refresh files so per-file stats stay synced
@@ -66,20 +78,43 @@ export default function App() {
   };
 
   const startAnalyticsSession = (project) => {
-    const sid = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const sid = newSessionId();
     sessionIdRef.current = sid;
-    fetch(`${API_BASE_URL}/api/analytics/session/start`, {
+    visitorProjectRef.current = project;
+    apiFetch('/api/analytics/session/start', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session_id: sid, project })
     }).catch(() => { });
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
-    heartbeatRef.current = setInterval(() => {
-      if (!sessionIdRef.current) return;
-      fetch(`${API_BASE_URL}/api/analytics/session/heartbeat`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionIdRef.current })
-      }).catch(() => { });
-    }, 30000);
+    heartbeatRef.current = setInterval(sendHeartbeat, 30000);
+  };
+
+  // --- Live session end (US6): the heartbeat reports the project's QR state ---
+  const endVisitorSession = (state) => {
+    stopEverything();
+    if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
+    sessionIdRef.current = null;
+    setErrorProject(visitorProjectRef.current);
+    if (state === 'missing') {
+      setErrorReason(null);
+      setView('error');
+    } else {
+      setErrorReason(state);
+      setView('qr-unavailable');
+    }
+  };
+
+  const sendHeartbeat = () => {
+    if (!sessionIdRef.current || !visitorProjectRef.current) return;
+    apiFetch('/api/analytics/session/heartbeat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionIdRef.current, project: visitorProjectRef.current })
+    })
+      .then(res => (res.ok ? res.json() : null))  // non-2xx: try again next tick
+      .then(data => {
+        if (data && data.qr_state && data.qr_state !== 'active') endVisitorSession(data.qr_state);
+      })
+      .catch(() => { });  // network drop never ends a session on its own
   };
 
   useEffect(() => () => { if (heartbeatRef.current) clearInterval(heartbeatRef.current); }, []);
@@ -106,7 +141,7 @@ export default function App() {
 
     if (projectParam) {
       // Validate dataset exists AND QR is active before opening chat
-      fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(projectParam)}/exists`)
+      apiFetch(`/api/files/${encodeURIComponent(projectParam)}/exists`)
         .then(res => res.json())
         .then(data => {
           if (data.exists && data.qr_state === 'active') {
@@ -155,7 +190,7 @@ export default function App() {
   // --- File Management ---
   const fetchUploadedFiles = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/files`);
+      const response = await apiFetch('/api/files', { auth: true });
       if (response.ok) {
         const data = await response.json();
         setFiles(data.files || []);
@@ -166,7 +201,7 @@ export default function App() {
   const handleDeleteFile = async (filename) => {
     if (!confirm(`Delete "${filename}"? This will invalidate any QR codes for this dataset.`)) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(filename)}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}`, { auth: true, method: 'DELETE' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
         alert(`Failed to delete: ${err.detail || res.statusText}`);
@@ -190,7 +225,7 @@ export default function App() {
       if (!confirm(`"${file.name}" already exists. Do you want to delete the old one and re-upload?`)) return;
       // Delete old file first
       try {
-        await fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(file.name)}`, { method: 'DELETE' });
+        await apiFetch(`/api/files/${encodeURIComponent(file.name)}`, { auth: true, method: 'DELETE' });
       } catch { /* proceed anyway, server will reject if still exists */ }
     }
 
@@ -207,7 +242,7 @@ export default function App() {
 
     try {
       setTimeout(() => setFiles(prev => prev.map(f => f.name === file.name ? { ...f, status: "ENCRYPTING..." } : f)), 800);
-      const response = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: formData });
+      const response = await apiFetch('/api/upload', { auth: true, method: 'POST', body: formData });
       if (!response.ok) {
         const err = await response.json().catch(() => ({ detail: 'Upload failed' }));
         throw new Error(err.detail || `Upload failed (${response.status})`);
@@ -242,12 +277,18 @@ export default function App() {
       formData.append("file", audioBlob, `recording.${ext}`);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 60000);
-      const res = await fetch(`${API_BASE_URL}/api/stt`, {
+      const res = await apiFetch('/api/stt', {
+        auth: isAdmin,
         method: "POST",
         body: formData,
         signal: controller.signal
       });
       clearTimeout(timeout);
+      if (res.status === 429) {
+        setIsLoading(false);
+        showToast("You're asking quickly. Give me a few seconds and try again.");
+        return;
+      }
       if (!res.ok) {
         const errorText = await res.text();
         console.error(`STT failed (${res.status}):`, errorText);
@@ -294,7 +335,8 @@ export default function App() {
     try {
       setMessages(prev => [...prev, { id: aiMsgId, type: 'ai', text: '' }]);
 
-      const response = await fetch(`${API_BASE_URL}/api/chat`, {
+      const response = await apiFetch('/api/chat', {
+        auth: isAdmin,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -304,6 +346,14 @@ export default function App() {
         }),
         signal: signal
       });
+
+      // --- Fair-use limit: answer kindly and say it out loud ---
+      if (response.status === 429) {
+        const slowDown = "You're asking quickly. Give me a few seconds and try again.";
+        setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: slowDown } : msg));
+        speakText(slowDown);
+        return;
+      }
 
       // --- Handle dataset-deleted-mid-conversation ---
       if (response.status === 404) {
@@ -385,18 +435,21 @@ export default function App() {
 
   const handleLogout = () => {
     stopEverything();  // Stop audio + abort requests
+    clearToken();
     setView('landing');
     setIsAdmin(false);
   };
 
   const handleLoginSuccess = () => {
+    setAuthExpiredMessage('');
     setIsAdmin(true);
     setView('exhibitor-dash');
+    fetchAnalytics();  // also refreshes the file list
   };
 
   const handleClearAnalytics = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/analytics/clear`, { method: 'DELETE' });
+      const res = await apiFetch('/api/analytics/clear', { auth: true, method: 'DELETE' });
       if (res.ok) {
         const fresh = await res.json();
         setAnalyticsData(fresh);
@@ -411,7 +464,7 @@ export default function App() {
 
   const handleToggleQr = async (filename) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(filename)}/toggle-qr`, { method: 'POST' });
+      const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}/toggle-qr`, { auth: true, method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setFiles(prev => prev.map(f =>
@@ -429,7 +482,7 @@ export default function App() {
 
   const handleDestroyQr = async (filename) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(filename)}/destroy-qr`, { method: 'POST' });
+      const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}/destroy-qr`, { auth: true, method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setFiles(prev => prev.map(f =>
@@ -446,7 +499,7 @@ export default function App() {
 
   const handleRegenerateQr = async (filename) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/files/${encodeURIComponent(filename)}/regenerate-qr`, { method: 'POST' });
+      const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}/regenerate-qr`, { auth: true, method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setFiles(prev => prev.map(f =>
@@ -465,6 +518,16 @@ export default function App() {
     unlockAudio(); // Mic press is a user gesture — unlock AudioContext for iOS TTS
     startRecording(e);
   };
+
+  // --- Phones pause timers in the background: check in as soon as the page is visible ---
+  useEffect(() => {
+    if (!isLocked || isAdmin) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && heartbeatRef.current) sendHeartbeat();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [isLocked, isAdmin]);
 
   // --- QR Tab Cleanup: clear URL params when visitor leaves ---
   useEffect(() => {
@@ -519,6 +582,7 @@ export default function App() {
         <ExhibitorLogin
           onNavigate={setView}
           onLoginSuccess={handleLoginSuccess}
+          expiredMessage={authExpiredMessage}
         />
       )}
       {view === 'exhibitor-dash' && (

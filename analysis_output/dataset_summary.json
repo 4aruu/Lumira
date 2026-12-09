@@ -1,6 +1,22 @@
 {
-  "total_datasets": 2,
+  "total_datasets": 6,
   "datasets": [
+    {
+      "name": ".qr_status.json",
+      "size_kb": 0.18
+    },
+    {
+      "name": "AGRICHAINdataset.pdf",
+      "size_kb": 80.69
+    },
+    {
+      "name": "Buspingdataset.pdf",
+      "size_kb": 82.99
+    },
+    {
+      "name": "GUARDdataset.pdf",
+      "size_kb": 82.71
+    },
     {
       "name": "InfoBotDataset.pdf",
       "size_kb": 197.83
@@ -11,9 +27,9 @@
     }
   ],
   "storage_kb": {
-    "Dataset Files": 318.62,
-    "ChromaDB Vector Store": 3456.32,
-    "Analytics Database": 88.0
+    "Dataset Files": 565.19,
+    "ChromaDB Vector Store": 4183.76,
+    "Analytics Database": 96.0
   },
-  "total_storage_kb": 3862.94
+  "total_storage_kb": 4844.95
 }

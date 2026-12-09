@@ -23,6 +23,28 @@ model = OllamaLLM(model="llama3.2", temperature=0.2, keep_alive="30m")
 _retriever_cache: dict = {}
 
 # ============================================================================
+#   PER-MODE RETRIEVAL TUNING (live-conversation aware)
+# ============================================================================
+# k = how many chunks to retrieve.
+# search_type = "similarity" (fast, plain ranking) or "mmr" (slightly slower,
+#   diversifies results so broad questions don't get 8 near-duplicate chunks).
+# context_cap = how many characters of the retrieved chunks actually get
+#   sent to the LLM. This used to be a single flat 3000 for every mode,
+#   which meant k values above ~2 chunks' worth did nothing. Now it scales
+#   with how much depth each mode is expected to give.
+#
+# "normal" is the highest-volume, fastest-expected-response path (a visitor
+# standing at a booth asking a quick question) so it stays on plain
+# similarity search with a small cap — nothing here should slow it down.
+MODE_CONFIG = {
+    "normal":     {"k": 8,  "search_type": "similarity", "context_cap": 1800},
+    "elaborate":  {"k": 10, "search_type": "similarity", "context_cap": 3000},
+    "deep":       {"k": 8,  "search_type": "similarity", "context_cap": 4500},
+    "comparison": {"k": 10, "search_type": "mmr",         "context_cap": 4500},
+    "summary":    {"k": 14, "search_type": "mmr",         "context_cap": 5000},
+}
+
+# ============================================================================
 #   CONVERSATION MEMORY (per-file sessions)
 # ============================================================================
 class ConversationMemory:
@@ -70,13 +92,13 @@ memory = ConversationMemory(max_turns=3)
 
 def _memory_key(session_id: str | None, filter_filename: str | None) -> str:
     """
-    Determine the memory key for this request.
-    Priority: session_id > filename > '__global__'
-    Using session_id ensures each visitor gets isolated history.
+    Memory is scoped to (project, session). A session id alone is chosen by the
+    client, so keying on it let a visitor pick the exhibitor's all-projects key
+    ("__global__") and read that history. "\\x1f" can't occur in a valid session id
+    (models.schemas.SessionId) or a sanitized filename, so neither part can forge
+    the other. All-projects chat (exhibitors only) uses the "*" project scope.
     """
-    if session_id:
-        return session_id
-    return filter_filename or "__global__"
+    return f"{filter_filename or '*'}\x1f{session_id or '__global__'}"
 
 # ============================================================================
 #   PROMPT TEMPLATES (Context-Aware + Memory-Aware)
@@ -418,15 +440,28 @@ def _get_retriever(filter_filename: str | None, mode: str):
     Return a cached retriever for the given (filename, mode) pair.
     Building a retriever is cheap but calling vectorstore.as_retriever()
     repeatedly inside a hot loop accumulates objects and slows down ChromaDB.
+
+    search_type is chosen per-mode via MODE_CONFIG:
+    - "similarity" for normal/elaborate/deep — fastest, used for the
+      highest-volume live-conversation path.
+    - "mmr" for comparison/summary — slightly more compute, but pulls in
+      topically diverse chunks instead of 8+ near-duplicates, which matters
+      once a broad question needs to cover several distinct points.
     """
-    k_values = {"deep": 8, "comparison": 10, "summary": 14, "elaborate": 10, "normal": 8}
-    k = k_values.get(mode, 8)
+    config = MODE_CONFIG.get(mode, MODE_CONFIG["normal"])
+    k = config["k"]
+    search_type = config["search_type"]
 
     cache_key = (filter_filename, mode)
     if cache_key in _retriever_cache:
         return _retriever_cache[cache_key]
 
-    search_kwargs: dict = {"k": k}
+    if search_type == "mmr":
+        # fetch_k = pool size MMR selects diversity from before narrowing to k.
+        search_kwargs: dict = {"k": k, "fetch_k": k * 3, "lambda_mult": 0.5}
+    else:
+        search_kwargs = {"k": k}
+
     if filter_filename:
         base_dir = os.path.dirname(os.path.abspath(__file__))
         full_path = os.path.join(base_dir, "Dataset", filter_filename)
@@ -434,7 +469,7 @@ def _get_retriever(filter_filename: str | None, mode: str):
         print(f"🔒 Locking search to: {filter_filename}")
 
     retriever = vectorstore.as_retriever(
-        search_type="similarity",
+        search_type=search_type,
         search_kwargs=search_kwargs
     )
     # Cache up to 20 unique (file, mode) combos; evict oldest when full
@@ -495,9 +530,16 @@ def ask_lumira(question, filter_filename=None, session_id=None):
         else:
             print("⚠️ NO CONTEXT FOUND!")
 
-        # 8. FORMAT CONTEXT (cap total to ~3000 chars to avoid prompt bloat)
+        # 8. FORMAT CONTEXT — cap scales PER MODE instead of one flat 3000.
+        # Previously every mode shared the same 3000-char cut, which meant
+        # "summary" (k=14, 2000-char chunks) retrieved ~28,000 chars and
+        # threw away everything past the first ~1.5 chunks. Now each mode
+        # gets a budget sized to how much depth it's actually expected to
+        # give, and "normal" (the fast, high-volume path) stays small on
+        # purpose so it doesn't slow down the live conversation.
         raw_context = "\n\n".join([doc.page_content for doc in context_docs])
-        formatted_context = raw_context[:3000]
+        context_cap = MODE_CONFIG.get(mode, MODE_CONFIG["normal"])["context_cap"]
+        formatted_context = raw_context[:context_cap]
 
         # 8b. CONTEXT QUALITY GATE — if retrieval returned nothing useful,
         # give a polite fallback instead of letting the LLM hallucinate.
