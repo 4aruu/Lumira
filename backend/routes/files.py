@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from core.config import get_settings
 from core.ratelimit import ip_limit
 from core.security import require_exhibitor
+from services.chroma import chroma_settings
 from services.upload_validation import InvalidUpload, check_content
 from langchain_chroma import Chroma
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
@@ -284,7 +285,11 @@ def delete_file(filename: str):
     # --- Clean up vector store ---
     try:
         embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
-        vector_store = Chroma(persist_directory=db_path, embedding_function=embeddings)
+        vector_store = Chroma(
+            persist_directory=db_path,
+            embedding_function=embeddings,
+            client_settings=chroma_settings(),
+        )
         vector_store.delete(where={"source": file_path})
         print(f"✅ Deleted vectors for: {safe_name}")
     except Exception as e:

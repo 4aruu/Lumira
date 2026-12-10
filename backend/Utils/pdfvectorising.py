@@ -6,6 +6,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from langchain_chroma import Chroma
+from services.chroma import chroma_settings
 # NEW: Must use FastEmbed to match ingest.py
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 
@@ -24,7 +25,8 @@ embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
 vectorstore = Chroma(
     persist_directory=DB_PATH,
-    embedding_function=embeddings
+    embedding_function=embeddings,
+    client_settings=chroma_settings(),
 )
 
 retriever = vectorstore.as_retriever(
