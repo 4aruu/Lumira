@@ -22,7 +22,7 @@ from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
-from services import stt_service
+from services import answer_model, stt_service
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,10 @@ def create_app(settings: Settings) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        # Whisper loads before the first request, as before, but not at import time.
+        # Models load before the first request, so the first visitor doesn't wait for them.
         if settings.stt_enabled:
             stt_service.load_stt_model()
+        answer_model.load_answer_model()
         yield
 
     app = FastAPI(lifespan=lifespan)
@@ -57,6 +58,9 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
 
     registry.register("database", database_check)
+    registry.register("answer_model", answer_model.answer_model_check)
+    if settings.stt_enabled:
+        registry.register("transcription", stt_service.transcription_check)
 
     app.include_router(health_router)
     app.include_router(chat_router)

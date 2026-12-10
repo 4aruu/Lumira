@@ -9,6 +9,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from langchain_ollama.llms import OllamaLLM
 from langchain_core.prompts import ChatPromptTemplate
 
+from services.answer_model import KEEP_ALIVE, MODEL
+
 try:
     from Utils.pdfvectorising import vectorstore
 except ImportError:
@@ -17,7 +19,7 @@ except ImportError:
 # --- MODEL (single shared instance, keep_alive prevents cold-starts) ---
 # temperature=0.2 keeps the model factual and grounded in the dataset.
 # Higher values (0.5+) cause hallucination of terms that don't exist in context.
-model = OllamaLLM(model="llama3.2", temperature=0.2, keep_alive="30m")
+model = OllamaLLM(model=MODEL, temperature=0.2, keep_alive=KEEP_ALIVE)
 
 # --- RETRIEVER CACHE (avoids rebuilding ChromaDB connections every query) ---
 _retriever_cache: dict = {}
