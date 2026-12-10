@@ -5,33 +5,25 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 
-# Runs in a fresh interpreter: importing main and building the app must not construct
-# WhisperModel. A subprocess keeps the re-import from leaving duplicate route modules behind
-# for later tests.
+# Runs in a fresh interpreter: importing main and building the app must not load the speech
+# model. A subprocess keeps the re-import from leaving duplicate route modules behind for
+# later tests.
 _PROBE = """
-import faster_whisper
-
-constructed = []
-
-def _no_whisper(*args, **kwargs):
-    constructed.append(args)
-    raise AssertionError("WhisperModel must not be constructed")
-
-faster_whisper.WhisperModel = _no_whisper
+import sys
 
 import main
 from core.config import get_settings
-from services import stt_service
+from services import transcription
 
 app = main.create_app(get_settings())
 assert app.routes
-assert stt_service.stt_model is None, "stt_model was loaded"
-assert constructed == [], f"WhisperModel constructed: {constructed}"
+assert not transcription.is_loaded(), "the speech model was loaded"
+assert "sherpa_onnx" not in sys.modules, "sherpa_onnx was imported"
 print("OK")
 """
 
 
-def test_create_app_builds_without_loading_whisper(settings_env):
+def test_create_app_builds_without_loading_the_speech_model(settings_env):
     result = subprocess.run(  # noqa: S603  (fixed interpreter and script)
         [sys.executable, "-c", _PROBE],
         cwd=BACKEND,

@@ -32,6 +32,14 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
+def _hide_query(record: logging.LogRecord) -> bool:
+    """Drop "?..." from uvicorn's access lines: /api/speak carries the answer's text there."""
+    if isinstance(record.args, tuple) and len(record.args) == 5:
+        client, method, path, version, status = record.args
+        record.args = (client, method, str(path).partition("?")[0], version, status)
+    return True
+
+
 def configure_logging(level: str, log_dir: Path) -> None:
     """Send root logs to stderr and a rotating file as JSON. Safe to call more than once."""
     root = logging.getLogger()
@@ -56,3 +64,4 @@ def configure_logging(level: str, log_dir: Path) -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+    logging.getLogger("uvicorn.access").addFilter(_hide_query)
