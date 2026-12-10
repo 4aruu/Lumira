@@ -32,6 +32,7 @@ class FakeVoice:
         with self.lock:
             self.busy -= 1
         self.said.append((text, config.sid))
+        self.config = config
         return type("Audio", (), {"samples": self.samples, "sample_rate": RATE})()
 
 
@@ -50,6 +51,13 @@ def _seconds(mp3: bytes) -> float:
         return sum(frame.samples / frame.sample_rate for frame in file.decode(audio=0))
 
 
+def _quiet_seconds_at_end(mp3: bytes) -> float:
+    with av.open(io.BytesIO(mp3)) as file:
+        frames = list(file.decode(audio=0))
+    sound = np.concatenate([frame.to_ndarray().reshape(-1) for frame in frames])
+    return (len(sound) - 1 - np.flatnonzero(np.abs(sound) > 0.05)[-1]) / frames[0].sample_rate
+
+
 # --- route ------------------------------------------------------------------------------
 
 
@@ -64,7 +72,20 @@ def test_text_is_spoken_as_a_small_mp3(client, voice):
 
 def test_silence_around_the_words_is_trimmed(client, voice):
     audio = client.get("/api/speak", params={"text": "Hello there."}).content
-    assert 0.95 < _seconds(audio) < 1.4  # 1 s of tone; 2 s before trimming
+    assert 0.95 < _seconds(audio) < 1.5  # 1 s of tone; 2 s before trimming
+
+
+def test_a_sentence_ends_with_a_pause_even_if_the_voice_left_none(client, monkeypatch, voice):
+    """The browser plays sentences back to back, so the gap has to be in the sound itself."""
+    monkeypatch.setattr(voice, "samples", FakeVoice(lead=0.0, tail=0.0).samples)
+    audio = client.get("/api/speak", params={"text": "Hello there."}).content
+    assert _quiet_seconds_at_end(audio) >= 0.14
+
+
+def test_the_voice_is_set_for_smooth_unhurried_speech(client, voice):
+    client.get("/api/speak", params={"text": "Hello there."})
+    assert voice.config.num_steps == 8  # 5 sounded robotic
+    assert voice.config.speed == pytest.approx(1.05)  # 1.15 sounded rushed
 
 
 def test_numbers_are_said_as_words(client, voice):

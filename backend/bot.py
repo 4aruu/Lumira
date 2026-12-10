@@ -381,19 +381,19 @@ SMALL_TALK_RESPONSES = {
 
 SMALL_TALK_REPLIES = {
     "greetings": [
-        "Hi there! Ask me about anything on display.",
-        "Hello! Welcome to the exhibition. What would you like to know?",
-        "Hey! I'm ready to answer your questions about the project.",
+        "Hey, welcome! I'm Lumira. Ask me anything about what you see here!",
+        "Hi there! Great to meet you! What would you like to know?",
+        "Hello, and welcome to the exhibition! Go ahead, ask me a question!",
     ],
     "thanks": [
-        "You're welcome!",
-        "Happy to help!",
-        "No problem at all. Ask me anything else!",
+        "You're very welcome! What else can I tell you?",
+        "Happy to help! Keep the questions coming!",
+        "My pleasure! Ask me anything else!",
     ],
     "farewell": [
-        "Goodbye! Enjoy the rest of the exhibition.",
-        "See you later! Hope I was helpful.",
-        "Take care! Come back if you have more questions.",
+        "Bye for now! Enjoy the rest of the exhibition!",
+        "See you later! Thanks for stopping by!",
+        "Take care! Come back any time with more questions!",
     ],
     "affirmation": [
         "Is there anything else you'd like to know?",
@@ -405,7 +405,7 @@ SMALL_TALK_REPLIES = {
         "I'm still listening.",
     ],
     "identity": [
-        "I'm Lumira, your AI guide for this exhibition. I can answer questions about the projects on display.",
+        "I'm Lumira, your AI guide to this exhibition! Ask me about any project on display!",
     ],
 }
 

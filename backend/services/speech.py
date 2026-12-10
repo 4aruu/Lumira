@@ -16,8 +16,9 @@ logger = logging.getLogger(__name__)
 VOICES = {"bright": 2, "deep": 8}
 DEFAULT_VOICE = "bright"
 
-SPEED = 1.15
-STEPS = 5  # more sounds smoother but takes proportionally longer
+SPEED = 1.05
+STEPS = 8  # more sounds smoother but takes proportionally longer
+PAUSE_SECONDS = 0.15  # after each sentence; the browser plays them back to back
 AT_ONCE = 2
 
 MP3_RATE = 24_000
@@ -95,7 +96,9 @@ def _make_mp3(text: str, voice: str) -> bytes:
     config.speed = SPEED
     config.extra = {"lang": "en"}
     audio = _tts.generate(text, config)
-    samples = _trim(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate)
+    words = _trim(np.asarray(audio.samples, dtype=np.float32), audio.sample_rate)
+    pause = np.zeros(int(PAUSE_SECONDS * audio.sample_rate), dtype=np.float32)
+    samples = np.concatenate([words, pause])
     mp3 = _encode(samples, audio.sample_rate)
     # How long, never what was said.
     logger.info(
