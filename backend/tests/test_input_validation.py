@@ -7,6 +7,7 @@ import pytest
 def stubs(monkeypatch):
     import analytics
     from routes import chat as chat_module
+    from services import speech
 
     monkeypatch.setattr(chat_module, "ask_lumira", lambda *a, **k: iter(["ok"]))
     monkeypatch.setattr(chat_module, "_dataset_exists", lambda f: True)
@@ -15,10 +16,11 @@ def stubs(monkeypatch):
     monkeypatch.setattr(analytics, "start_session", lambda *a, **k: None)
     monkeypatch.setattr(analytics, "heartbeat_session", lambda *a, **k: None)
 
-    async def fake_speak(text, voice=None):
-        return {"spoken": text, "voice": voice}
+    async def fake_speak(text, _voice, _still_wanted):
+        return text.encode()
 
-    monkeypatch.setattr(chat_module, "tts_speak", fake_speak)
+    monkeypatch.setattr(speech, "is_loaded", lambda: True)
+    monkeypatch.setattr(speech, "speak", fake_speak)
 
 
 def _chat(client, **fields):
@@ -86,10 +88,10 @@ def test_speak_text_bounds(client, stubs, text, status):
 
 
 def test_speak_text_is_stripped(client, stubs):
-    assert client.get("/api/speak", params={"text": "  hi  "}).json()["spoken"] == "hi"
+    assert client.get("/api/speak", params={"text": "  hi  "}).content == b"hi"
 
 
-@pytest.mark.parametrize(("voice", "status"), [("emma", 200), ("robot", 422), ("AVA", 422)])
+@pytest.mark.parametrize(("voice", "status"), [("deep", 200), ("ava", 422), ("DEEP", 422)])
 def test_speak_voice_must_be_known(client, stubs, voice, status):
     response = client.get("/api/speak", params={"text": "hi", "voice": voice})
     assert response.status_code == status

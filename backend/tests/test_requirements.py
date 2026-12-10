@@ -27,7 +27,6 @@ def test_requirements_all_pinned_and_complete():
         "fastembed",
         "sherpa-onnx",
         "av",
-        "edge-tts",
         "ollama",
         "pypdf",
         "fpdf2",

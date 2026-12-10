@@ -36,7 +36,14 @@ PARAKEET = SpeechModel(
     "99f63605b3a85a54c250c0869670a687b7d6598a47bf2421515e1f839a76e150",
 )
 
-MODELS = (PARAKEET,)
+# Speaks answers. Ten English-capable voices. OpenRAIL licence.
+SUPERTONIC = SpeechModel(
+    "sherpa-onnx-supertonic-3-tts-int8-2026-05-11",
+    f"{_RELEASES}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+    "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+)
+
+MODELS = (PARAKEET, SUPERTONIC)
 
 
 def install(model: SpeechModel, models_dir: Path) -> None:

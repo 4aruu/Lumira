@@ -4,13 +4,13 @@ from typing import Annotated, Literal
 from pydantic import StringConstraints
 
 from fastapi import APIRouter, UploadFile, File, BackgroundTasks, HTTPException, Depends, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from core.ratelimit import ip_limit, session_limit
 from core.security import optional_exhibitor
 from models.schemas import MAX_TEXT_LENGTH, ChatRequest
-from services import transcription
-from services.tts_service import VOICE_MAP, speak as tts_speak
+from services import speech, transcription
+from services.speech_text import for_speech
 from bot import ask_lumira
 from routes.files import _is_qr_active
 import analytics
@@ -25,7 +25,7 @@ SpeakText = Annotated[
     Query(),
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH),
 ]
-VoiceName = Literal[tuple(VOICE_MAP)]  # an unknown voice is a 422, not a silent fallback
+VoiceName = Literal[tuple(speech.VOICES)]  # an unknown voice is a 422, not a silent fallback
 
 # --- Helpers ---
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -63,7 +63,19 @@ async def speech_to_text(request: Request, file: UploadFile = File(...)):
 @ip_limit("rate_limit_speak_ip")
 @session_limit("rate_limit_speak_session")
 async def speak(request: Request, text: SpeakText, voice: VoiceName | None = None):
-    return await tts_speak(text, voice)
+    if not speech.is_loaded():
+        raise HTTPException(503, "Lumira's voice is not available.")
+    spoken = for_speech(text)
+    if not spoken:
+        return Response(status_code=204)
+
+    async def _still_wanted() -> bool:
+        return not await request.is_disconnected()
+
+    mp3 = await speech.speak(spoken, voice or speech.DEFAULT_VOICE, _still_wanted)
+    if mp3 is None:
+        return Response(status_code=204)  # the visitor pressed Stop or asked something else
+    return Response(mp3, media_type="audio/mpeg")
 
 
 @router.post("/api/chat")

@@ -1,8 +1,8 @@
 import { useRef, useCallback, useState } from 'react';
 import { apiFetch } from '../api';
 
-// Must match VOICE_MAP keys in backend/services/tts_service.py (unknown voices get 422).
-const VOICES = ['ava', 'andrew', 'emma', 'brian', 'jenny', 'aria'];
+// Must match VOICES in backend/services/speech.py (unknown voices get 422). The first is the default.
+const VOICES = ['bright', 'deep'];
 
 // Must match the GET /api/speak text limit (models.schemas.MAX_TEXT_LENGTH).
 const MAX_SPEAK_CHARS = 1000;
@@ -52,7 +52,7 @@ export default function useAudio() {
     const [selectedVoice, setSelectedVoice] = useState(
         () => {
             const saved = localStorage.getItem('lumira_voice');
-            return VOICES.includes(saved) ? saved : 'ava';
+            return VOICES.includes(saved) ? saved : VOICES[0];
         }
     );
 
@@ -67,6 +67,10 @@ export default function useAudio() {
 
     // Generation counter — bumped on stopAudio() to discard stale work.
     const generationRef = useRef(0);
+
+    // Cancels unfinished sound requests on stopAudio(), so the server skips them too and the
+    // next answer isn't kept waiting behind the old one.
+    const fetchesRef = useRef(new AbortController());
 
     /** Return the shared AudioContext, creating + resuming it if needed. */
     const _getCtx = useCallback(() => {
@@ -118,9 +122,11 @@ export default function useAudio() {
             try {
                 const ctx = _getCtx();
                 const res = await apiFetch(
-                    `/api/speak?text=${encodeURIComponent(text)}&voice=${selectedVoice}`
+                    `/api/speak?text=${encodeURIComponent(text)}&voice=${selectedVoice}`,
+                    { signal: fetchesRef.current.signal }
                 );
-                if (!res.ok || generationRef.current !== myGeneration) return null;
+                // 204: nothing to say out loud
+                if (!res.ok || res.status === 204 || generationRef.current !== myGeneration) return null;
 
                 const arrayBuffer = await res.arrayBuffer();
                 if (generationRef.current !== myGeneration) return null;
@@ -163,6 +169,8 @@ export default function useAudio() {
     /** Stop playback immediately and discard all queued sentences. */
     const stopAudio = useCallback(() => {
         generationRef.current += 1;
+        fetchesRef.current.abort();
+        fetchesRef.current = new AbortController();
 
         if (currentSourceRef.current) {
             try { currentSourceRef.current.stop(); } catch (_) { }

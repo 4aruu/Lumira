@@ -36,7 +36,7 @@ if (-not (Test-Path $EnvFile)) {
 # JWT_SECRET is generated once (never overwritten); EXHIBITOR_EMAILS is checked
 & (Join-Path $PSScriptRoot "ensure-env.ps1") -EnvFile $EnvFile -Python $Python
 
-# 4. Speech models (about 0.5 GB, downloaded once; no-op when already there)
+# 4. Speech models (about 0.6 GB, downloaded once; no-op when already there)
 Push-Location $Backend
 try {
     Invoke-Checked $Python @("get_models.py")

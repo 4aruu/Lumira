@@ -13,7 +13,6 @@ extend-exclude = [
     "ingest.py",                    # PR 3
     "analytics.py",                 # PR 6
     "Utils",                        # PR 5
-    "services/tts_service.py",      # PR 5
     "routes/chat.py",               # PR 5
     "routes/files.py",              # PR 3
     "routes/analytics_routes.py",   # PR 6

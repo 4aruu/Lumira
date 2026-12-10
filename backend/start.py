@@ -33,6 +33,8 @@ NOT_WORKING = {
     "answer_model": "Lumira can't answer questions: Ollama or its model is not available.",
     "transcription": "Lumira can't hear voice questions: speech recognition did not load. "
     "Connect to the internet and run scripts\\setup.ps1.",
+    "speech": "Lumira can't speak its answers: the voice did not load. "
+    "Connect to the internet and run scripts\\setup.ps1.",
 }
 
 
