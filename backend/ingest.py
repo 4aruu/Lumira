@@ -6,6 +6,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 from langchain_chroma import Chroma
 
+from services.chroma import chroma_settings
+
 # Configuration
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chroma_db")
 
@@ -45,7 +47,8 @@ def ingest_document(file_path: str):
         # Note: We append to the existing DB, we don't overwrite it
         vector_store = Chroma(
             persist_directory=DB_PATH,
-            embedding_function=embeddings
+            embedding_function=embeddings,
+            client_settings=chroma_settings(),
         )
         vector_store.add_documents(chunks)
 
