@@ -1,5 +1,6 @@
 import sys
 import os
+import random
 import re
 from collections import defaultdict
 
@@ -348,7 +349,7 @@ def is_gibberish(text: str) -> bool:
 
 
 # ============================================================================
-#   FUZZY SMALL TALK
+#   SMALL TALK
 # ============================================================================
 
 SMALL_TALK_RESPONSES = {
@@ -410,16 +411,42 @@ SMALL_TALK_REPLIES = {
 }
 
 
-def match_small_talk(text: str):
-    """Fuzzy match small talk using substring containment."""
-    clean = text.strip().lower().replace('.', '').replace('!', '').replace('?', '').replace(',', '')
+# Words that may surround small talk without turning it into a question.
+_SMALL_TALK_FILLER = frozenset(
+    "lumira there everyone guys friend so very really much again and oh well then now "
+    "that thats a lot the for your you help job".split()
+)
 
-    for category, patterns in SMALL_TALK_RESPONSES.items():
-        for pattern in patterns:
-            if clean == pattern or (len(clean) < 25 and pattern in clean):
-                import random
-                replies = SMALL_TALK_REPLIES[category]
-                return random.choice(replies)
+# Longest phrase first, so "who are you" wins over a shorter phrase inside it.
+_SMALL_TALK_PHRASE = re.compile(
+    r"\b(?:"
+    + "|".join(
+        re.escape(phrase.replace("'", ""))
+        for phrase in sorted(
+            (phrase for phrases in SMALL_TALK_RESPONSES.values() for phrase in phrases),
+            key=len,
+            reverse=True,
+        )
+    )
+    + r")\b"
+)
+
+
+def match_small_talk(text: str):
+    """A ready-made reply if the text is nothing but small talk, else None.
+
+    Whole words only ("hi" is not in "this"), and any other word makes it a question:
+    "Hi, how accurate is it?" has to be answered from the PDF.
+    """
+    clean = " ".join(re.findall(r"\w+", re.sub(r"['\u2019]", "", text.lower())))
+    said = set(_SMALL_TALK_PHRASE.findall(clean))
+    rest = _SMALL_TALK_PHRASE.sub(" ", clean).split()
+    if not said or any(word not in _SMALL_TALK_FILLER for word in rest):
+        return None
+
+    for category, phrases in SMALL_TALK_RESPONSES.items():
+        if any(phrase.replace("'", "") in said for phrase in phrases):
+            return random.choice(SMALL_TALK_REPLIES[category])
     return None
 
 
