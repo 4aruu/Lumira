@@ -31,7 +31,8 @@ PORT = 8000
 NOT_WORKING = {
     "database": "The dashboard's database is not working.",
     "answer_model": "Lumira can't answer questions: Ollama or its model is not available.",
-    "transcription": "Lumira can't hear voice questions: speech recognition did not load.",
+    "transcription": "Lumira can't hear voice questions: speech recognition did not load. "
+    "Connect to the internet and run scripts\\setup.ps1.",
 }
 
 

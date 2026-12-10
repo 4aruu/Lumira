@@ -98,23 +98,23 @@ def test_speak_voice_must_be_known(client, stubs, voice, status):
 # --- POST /api/stt ---
 
 
-def test_stt_empty_upload_is_400(client, monkeypatch):
-    from services import stt_service
+@pytest.fixture
+def stt_loaded(monkeypatch):
+    from services import transcription
 
-    monkeypatch.setattr(stt_service, "stt_model", object())  # loaded, never called
+    async def _heard(_data):
+        return ""
+
+    monkeypatch.setattr(transcription, "is_loaded", lambda: True)
+    monkeypatch.setattr(transcription, "transcribe", _heard)
+
+
+def test_stt_empty_upload_is_400(client, stt_loaded):
     response = client.post("/api/stt", files={"file": ("a.webm", b"")})
     assert response.status_code == 400
 
 
-class _SilentModel:
-    def transcribe(self, *args, **kwargs):
-        return [], None
-
-
 @pytest.mark.parametrize(("size", "status"), [(10 * 1024 * 1024, 200), (10 * 1024 * 1024 + 1, 413)])
-def test_stt_audio_size_limit(client, monkeypatch, size, status):
-    from services import stt_service
-
-    monkeypatch.setattr(stt_service, "stt_model", _SilentModel())
+def test_stt_audio_size_limit(client, stt_loaded, size, status):
     response = client.post("/api/stt", files={"file": ("a.webm", b"\0" * size)})
     assert response.status_code == status

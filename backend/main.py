@@ -17,12 +17,13 @@ from core.logging import configure_logging
 from core.middleware import RequestIdMiddleware
 from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
+from get_models import PARAKEET
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
-from services import answer_model, stt_service
+from services import answer_model, transcription
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # Models load before the first request, so the first visitor doesn't wait for them.
         if settings.stt_enabled:
-            stt_service.load_stt_model()
+            transcription.load(settings.data_dir / "models" / PARAKEET.name)
         answer_model.load_answer_model()
         yield
 
@@ -60,7 +61,7 @@ def create_app(settings: Settings) -> FastAPI:
     registry.register("database", database_check)
     registry.register("answer_model", answer_model.answer_model_check)
     if settings.stt_enabled:
-        registry.register("transcription", stt_service.transcription_check)
+        registry.register("transcription", transcription.check)
 
     app.include_router(health_router)
     app.include_router(chat_router)

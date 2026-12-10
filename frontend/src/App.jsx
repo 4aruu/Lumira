@@ -273,7 +273,6 @@ export default function App() {
     unlockAudio();
     try {
       const formData = new FormData();
-      // Use correct file extension so backend/Whisper can decode the audio format
       formData.append("file", audioBlob, `recording.${ext}`);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 60000);
@@ -298,8 +297,8 @@ export default function App() {
       if (data.text?.trim()) {
         sendMessageToBackend(data.text);
       } else {
-        console.warn("STT returned empty text");
         setIsLoading(false);
+        showToast("I didn't catch that. Hold the button, speak, then let go.");
       }
     } catch (e) {
       console.error("STT Error:", e);

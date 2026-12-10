@@ -85,16 +85,6 @@ def test_ready_reports_the_answer_model(client, dead_ollama):
     assert checks["answer_model"] == {"ok": False, "error": "ConnectionError"}
 
 
-def test_transcription_check_fails_until_whisper_is_loaded(monkeypatch):
-    from services import stt_service
-
-    monkeypatch.setattr(stt_service, "stt_model", None)
-    with pytest.raises(RuntimeError, match="not loaded"):
-        stt_service.transcription_check()
-    monkeypatch.setattr(stt_service, "stt_model", object())
-    stt_service.transcription_check()
-
-
 def test_ready_leaves_transcription_out_when_it_is_switched_off(client):
     # settings_env sets STT_ENABLED=false
     assert "transcription" not in client.get("/api/ready").json()["checks"]
