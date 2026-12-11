@@ -12,7 +12,7 @@ import ThankYou from './components/ThankYou';
 import QrUnavailable from './components/QrUnavailable';
 
 // --- Hooks ---
-import useAudio from './hooks/useAudio';
+import useAudio, { takeSentences } from './hooks/useAudio';
 import useRecorder from './hooks/useRecorder';
 
 export default function App() {
@@ -401,10 +401,10 @@ export default function App() {
 
         aiText += chunk;
         sentenceBuffer += chunk;
-        if (sentenceBuffer.match(/[.!?]\s*$/)) {
-          speakText(sentenceBuffer);
-          sentenceBuffer = '';
-        }
+        // One sentence at a time, so the first is heard while the next is still being made.
+        const { sentences, rest } = takeSentences(sentenceBuffer);
+        sentences.forEach((sentence) => speakText(sentence));
+        sentenceBuffer = rest;
         const display = aiText.split("SOURCES_METADATA:")[0];
         setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: display } : msg));
       }

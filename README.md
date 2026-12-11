@@ -14,7 +14,7 @@ Zero hallucinations. Zero confusion. Pure contextual accuracy.
 
 🗂 Stores everything inside ChromaDB
 
-🤖 Answers questions using Llama 3.2 with context-only responses
+🤖 Answers questions using Qwen 3.5 with context-only responses
 
 🎤 Perfect for project expos, viva, presentations & documentation
 
@@ -24,7 +24,7 @@ Python
 
 LangChain
 
-Ollama (Llama 3.2)
+Ollama (Qwen 3.5 4B)
 
 Chroma Vector DB
 
@@ -59,7 +59,7 @@ Loads your vector store
 
 Retrieves context relevant to your question
 
-Feeds it to Llama 3.2
+Feeds it to Qwen 3.5
 
 Responds only based on your project PDF
 
@@ -68,7 +68,7 @@ Install dependencies
 pip install langchain-community langchain-chroma langchain-ollama chromadb pypdf
 
 Start Ollama
-ollama run llama3.2
+ollama pull qwen3.5:4b
 
 Create the vector database
 python Utils/pdfvectorising.py

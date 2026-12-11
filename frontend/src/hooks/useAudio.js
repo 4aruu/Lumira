@@ -21,6 +21,20 @@ export function splitForSpeech(text) {
     return pieces;
 }
 
+/** The finished sentences at the start of some streamed text, and whatever is left over. */
+export function takeSentences(text) {
+    const sentences = [];
+    let rest = text;
+    // A full stop inside a number (94.5) or after a title (Dr. Roy) doesn't end a sentence.
+    const end = /(?<!\b(?:Dr|Mr|Mrs|Ms|e\.g|i\.e))[.!?]+(?=\s|$)/;
+    for (let found = end.exec(rest); found; found = end.exec(rest)) {
+        const at = found.index + found[0].length;
+        sentences.push(rest.slice(0, at).trim());
+        rest = rest.slice(at);
+    }
+    return { sentences, rest };
+}
+
 /**
  * useAudio — cross-platform TTS playback hook.
  *

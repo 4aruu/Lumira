@@ -11,6 +11,9 @@ class FakeOllama:
     def __init__(self, models: list[str]) -> None:
         self.models = models
         self.generate_requests: list[dict] = []
+        self.chat_requests: list[dict] = []
+        # What /api/chat writes next, in order; a number is sent as an HTTP error instead.
+        self.replies: list[str | int] = []
         self.port = 0
 
 
@@ -32,6 +35,15 @@ def fake_ollama(models: list[str]) -> Iterator[FakeOllama]:
 
         def do_POST(self) -> None:  # noqa: N802
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/api/chat":
+                state.chat_requests.append(body)
+                reply = state.replies.pop(0)
+                if isinstance(reply, int):
+                    self._reply(reply, {"error": "prediction aborted"})
+                else:
+                    message = {"role": "assistant", "content": reply}
+                    self._reply(200, {"model": body["model"], "message": message, "done": True})
+                return
             state.generate_requests.append(body)
             if body["model"] in state.models or f"{body['model']}:latest" in state.models:
                 self._reply(200, {"model": body["model"], "response": "", "done": True})

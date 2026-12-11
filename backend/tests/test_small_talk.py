@@ -1,4 +1,4 @@
-"""Small talk gets a ready-made reply; every real question must reach the PDF."""
+"""Small talk is spotted by whole words; every real question must reach the PDF."""
 
 import pytest
 
@@ -30,9 +30,9 @@ import pytest
     ],
 )
 def test_a_real_question_reaches_the_pdf(question):
-    from bot import match_small_talk
+    from services.personality import small_talk
 
-    assert match_small_talk(question) is None
+    assert small_talk(question) is None
 
 
 @pytest.mark.parametrize(
@@ -57,14 +57,14 @@ def test_a_real_question_reaches_the_pdf(question):
         ("What can you do?", "identity"),
     ],
 )
-def test_small_talk_gets_a_ready_made_reply(text, kind):
-    from bot import SMALL_TALK_REPLIES, match_small_talk
+def test_small_talk_is_recognised(text, kind):
+    from services.personality import small_talk
 
-    assert match_small_talk(text) in SMALL_TALK_REPLIES[kind]
+    assert small_talk(text) == kind
 
 
 @pytest.mark.parametrize("text", ["", "   ", "?!", "Lumira", "so much"])
-def test_text_with_no_small_talk_in_it_gets_no_reply(text):
-    from bot import match_small_talk
+def test_text_with_no_small_talk_in_it_is_not_small_talk(text):
+    from services.personality import small_talk
 
-    assert match_small_talk(text) is None
+    assert small_talk(text) is None

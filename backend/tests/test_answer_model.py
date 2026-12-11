@@ -22,12 +22,13 @@ def _use(monkeypatch, server) -> None:
 def test_loading_asks_ollama_to_keep_the_model_loaded_all_day(monkeypatch):
     from services import answer_model
 
-    with fake_ollama(["llama3.2:latest"]) as server:
+    with fake_ollama([answer_model.MODEL]) as server:
         _use(monkeypatch, server)
         answer_model.load_answer_model()
-    assert [(r["model"], r["keep_alive"]) for r in server.generate_requests] == [
-        ("llama3.2", "24h")
-    ]
+    [request] = server.generate_requests
+    assert (request["model"], request["keep_alive"]) == (answer_model.MODEL, "24h")
+    # A different size at the first question would make Ollama load the model all over again.
+    assert request["options"]["num_ctx"] == answer_model.CONTEXT_TOKENS
 
 
 def test_loading_survives_ollama_being_off(dead_ollama, caplog):
@@ -40,7 +41,7 @@ def test_loading_survives_ollama_being_off(dead_ollama, caplog):
 def test_check_passes_when_model_is_installed(monkeypatch):
     from services import answer_model
 
-    with fake_ollama(["llama3.2:latest", "other:1b"]) as server:
+    with fake_ollama([answer_model.MODEL, "other:1b"]) as server:
         _use(monkeypatch, server)
         answer_model.answer_model_check()
 
@@ -48,9 +49,9 @@ def test_check_passes_when_model_is_installed(monkeypatch):
 def test_check_fails_when_model_is_missing(monkeypatch):
     from services import answer_model
 
-    with fake_ollama(["llama3.2-vision:latest"]) as server:
+    with fake_ollama([f"{answer_model.MODEL}-vision"]) as server:
         _use(monkeypatch, server)
-        with pytest.raises(RuntimeError, match="llama3.2"):
+        with pytest.raises(RuntimeError, match=answer_model.MODEL):
             answer_model.answer_model_check()
 
 
@@ -59,14 +60,6 @@ def test_check_fails_when_ollama_is_off(dead_ollama):
 
     with pytest.raises(ConnectionError):
         answer_model.answer_model_check()
-
-
-def test_visitor_questions_use_the_same_model_and_keep_alive():
-    import bot
-    from services import answer_model
-
-    assert bot.model.model == answer_model.MODEL
-    assert bot.model.keep_alive == answer_model.KEEP_ALIVE
 
 
 def test_startup_loads_the_answer_model(app, monkeypatch):

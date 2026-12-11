@@ -28,9 +28,10 @@ def test_project_key_cannot_be_forged_through_the_session_id(memory_key):
     assert memory_key("s_1", "A.pdf") == memory_key("s_1", "A.pdf")  # stable across calls
 
 
-def test_history_does_not_cross_from_exhibitor_to_visitor(memory_key):
-    from bot import ConversationMemory
+def test_history_does_not_cross_from_exhibitor_to_visitor(monkeypatch):
+    import bot
 
-    memory = ConversationMemory(max_turns=3)
-    memory.add(memory_key(*EXHIBITOR_ALL_PROJECTS), "ai", "Secret from Inactive.pdf")
-    assert memory.get_formatted(memory_key("__global__", "Active.pdf")) == ""
+    monkeypatch.setattr(bot, "_visitors", type(bot._visitors)())
+    bot._visitor(*EXHIBITOR_ALL_PROJECTS).turns.append(("assistant", "Secret from Inactive.pdf"))
+    assert not bot._visitor("__global__", "Active.pdf").turns
+    assert bot._visitor(*EXHIBITOR_ALL_PROJECTS).turns  # still there for the exhibitor
