@@ -1,5 +1,6 @@
 import { useRef, useCallback, useState } from 'react';
 import { apiFetch } from '../api';
+import { loudness } from './loudness';
 
 // Must match VOICES in backend/services/speech.py (unknown voices get 422). The first is the default.
 const VOICES = ['bright', 'deep'];
@@ -70,6 +71,16 @@ export default function useAudio() {
         }
     );
 
+    // 'off', 'waiting' (sound is on its way) or 'speaking'
+    const [playback, setPlayback] = useState('off');
+    const pendingRef = useRef(0); // sentences not finished yet
+
+    const [isMuted, setIsMuted] = useState(false);
+    const mutedRef = useRef(false);
+
+    // Lumira's voice passes through this on its way out, so the orb can move with it.
+    const analyserRef = useRef(null);
+
     // Shared AudioContext — created lazily, resumed once inside a user gesture.
     const ctxRef = useRef(null);
 
@@ -90,6 +101,9 @@ export default function useAudio() {
     const _getCtx = useCallback(() => {
         if (!ctxRef.current) {
             ctxRef.current = new (window.AudioContext || window.webkitAudioContext)();
+            analyserRef.current = ctxRef.current.createAnalyser();
+            analyserRef.current.fftSize = 512;
+            analyserRef.current.connect(ctxRef.current.destination);
         }
         if (ctxRef.current.state === 'suspended') {
             ctxRef.current.resume().catch(() => { });
@@ -119,17 +133,21 @@ export default function useAudio() {
      * The fetch + decode starts IMMEDIATELY (parallel with previous playback).
      * The playback waits in the chain for its turn, but by then the buffer is
      * usually already ready — so sentences flow without gaps.
+     *
+     * onStart is called when the sentence starts to be heard.
      */
-    const speakText = useCallback((text) => {
-        if (!text?.trim()) return;
+    const speakText = useCallback((text, onStart) => {
+        if (!text?.trim() || mutedRef.current) return;
         // The server refuses text over MAX_SPEAK_CHARS with 422, which would leave a long
         // unpunctuated stretch silent: queue it in pieces instead, in order.
         if (text.length > MAX_SPEAK_CHARS) {
-            splitForSpeech(text).forEach((piece) => speakText(piece));
+            splitForSpeech(text).forEach((piece, i) => speakText(piece, i === 0 ? onStart : undefined));
             return;
         }
 
         const myGeneration = generationRef.current;
+        pendingRef.current += 1;
+        setPlayback((was) => (was === 'off' ? 'waiting' : was));
 
         // ── Step 1: Start fetching NOW, in parallel with whatever is playing ──
         const bufferPromise = (async () => {
@@ -167,7 +185,7 @@ export default function useAudio() {
                 const ctx = _getCtx();
                 const source = ctx.createBufferSource();
                 source.buffer = audioBuffer;
-                source.connect(ctx.destination);
+                source.connect(analyserRef.current);
                 currentSourceRef.current = source;
 
                 source.onended = () => {
@@ -176,7 +194,13 @@ export default function useAudio() {
                 };
 
                 source.start(0);
+                setPlayback('speaking');
+                onStart?.();
             });
+        }).catch(() => { }).then(() => {
+            if (generationRef.current !== myGeneration) return;
+            pendingRef.current -= 1;
+            if (pendingRef.current === 0) setPlayback('off');
         });
     }, [selectedVoice, _getCtx]);
 
@@ -193,12 +217,25 @@ export default function useAudio() {
 
         // Reset the playback chain — future sentences start fresh.
         playTailRef.current = Promise.resolve();
+        pendingRef.current = 0;
+        setPlayback('off');
     }, []);
+
+    const setMuted = useCallback((muted) => {
+        mutedRef.current = muted;
+        setIsMuted(muted);
+        if (muted) stopAudio();
+    }, [stopAudio]);
+
+    const getVoiceLevel = useCallback(() => loudness(analyserRef.current), []);
 
     const changeVoice = useCallback((voice) => {
         setSelectedVoice(voice);
         localStorage.setItem('lumira_voice', voice);
     }, []);
 
-    return { speakText, changeVoice, stopAudio, selectedVoice, unlockAudio };
+    return {
+        speakText, changeVoice, stopAudio, selectedVoice, unlockAudio,
+        playback, isMuted, setMuted, getVoiceLevel,
+    };
 }

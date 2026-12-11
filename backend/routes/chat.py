@@ -8,8 +8,8 @@ from fastapi.responses import Response, StreamingResponse
 
 from core.ratelimit import ip_limit, session_limit
 from core.security import optional_exhibitor
-from models.schemas import MAX_TEXT_LENGTH, ChatRequest
-from services import speech, transcription
+from models.schemas import MAX_TEXT_LENGTH, ChatRequest, ProjectName
+from services import answers, personality, speech, transcription
 from services.speech_text import for_speech
 from bot import ask_lumira
 from routes.files import _is_qr_active
@@ -36,6 +36,20 @@ def _dataset_exists(filename: str) -> bool:
     if not filename:
         return True  # No filter = global chat, always allowed
     return os.path.isfile(os.path.join(_BASE_DIR, "Dataset", filename))
+
+
+def _check_access(project: str, exhibitor: str | None) -> None:
+    """Visitors may use a project only while its QR is active; exhibitors may test any state."""
+    if not _dataset_exists(project):
+        raise HTTPException(
+            404,
+            f"Dataset \"{project}\" no longer exists. It may have been deleted."
+        )
+    if exhibitor is None and not _is_qr_active(project):
+        raise HTTPException(
+            403,
+            "This project's QR has been deactivated by the exhibitor. The bot is currently offline for this project."
+        )
 
 
 @router.post("/api/stt")
@@ -78,6 +92,19 @@ async def speak(request: Request, text: SpeakText, voice: VoiceName | None = Non
     return Response(mp3, media_type="audio/mpeg")
 
 
+@router.get("/api/suggestions")
+@ip_limit("rate_limit_exists_ip")
+def suggestions(
+    request: Request,
+    project: Annotated[ProjectName, Query()],
+    exhibitor: str | None = Depends(optional_exhibitor),
+):
+    """Questions to tap, all covered by the project's PDF."""
+    _check_access(project, exhibitor)
+    topics = personality.topics_in(answers.notes_for(project, ""))
+    return {"questions": [topic.question for topic in topics]}
+
+
 @router.post("/api/chat")
 @ip_limit("rate_limit_chat_ip")
 @session_limit("rate_limit_chat_session")
@@ -91,19 +118,8 @@ async def chat_endpoint(
     if not body.active_file and exhibitor is None:
         raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
 
-    # --- Validate dataset still exists ---
-    if body.active_file and not _dataset_exists(body.active_file):
-        raise HTTPException(
-            404,
-            f"Dataset \"{body.active_file}\" no longer exists. It may have been deleted."
-        )
-
-    # --- Check QR is active (exhibitor hasn't disabled it); exhibitors may test any state ---
-    if body.active_file and exhibitor is None and not _is_qr_active(body.active_file):
-        raise HTTPException(
-            403,
-            "This project's QR has been deactivated by the exhibitor. The bot is currently offline for this project."
-        )
+    if body.active_file:
+        _check_access(body.active_file, exhibitor)
 
     # Log user message in background (non-blocking)
     if body.active_file:

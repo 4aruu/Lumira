@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback } from 'react';
+import { loudness } from './loudness';
 
 /**
  * Detect the best supported audio MIME type for MediaRecorder.
@@ -38,6 +39,10 @@ export default function useRecorder() {
     const isHoldRef = useRef(false);
     const streamRef = useRef(null);
     const onRecordCompleteRef = useRef(null);
+    const onRecordErrorRef = useRef(null);
+    // The microphone also feeds this, so the orb can move with the visitor's voice.
+    const analyserRef = useRef(null);
+    const micContextRef = useRef(null);
     const mimeTypeRef = useRef('');
     const recordStartTimeRef = useRef(null);
     // When true, the onstop handler will silently discard the recorded data.
@@ -49,6 +54,20 @@ export default function useRecorder() {
     // No eager mic warmup — iOS blocks getUserMedia before user gesture.
     // Mic is acquired lazily on first startRecording call.
 
+    /** Only for show: recording works without it. */
+    const listenForLoudness = (stream) => {
+        try {
+            micContextRef.current ??= new (window.AudioContext || window.webkitAudioContext)();
+            micContextRef.current.resume().catch(() => { });
+            const analyser = micContextRef.current.createAnalyser();
+            analyser.fftSize = 512;
+            micContextRef.current.createMediaStreamSource(stream).connect(analyser);
+            analyserRef.current = analyser;
+        } catch (err) {
+            console.warn("No microphone level", err);
+        }
+    };
+
     const startRecording = useCallback(async (e) => {
         if (e?.cancelable) e.preventDefault();
         if (isListening || isHoldRef.current) return;
@@ -59,6 +78,7 @@ export default function useRecorder() {
             if (!stream?.active) {
                 stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                 streamRef.current = stream;
+                listenForLoudness(stream);
             }
             if (!isHoldRef.current) return;
 
@@ -108,6 +128,7 @@ export default function useRecorder() {
         } catch (err) {
             console.error("Mic Error", err);
             isHoldRef.current = false;
+            onRecordErrorRef.current?.(err);
         }
     }, [isListening]);
 
@@ -139,5 +160,14 @@ export default function useRecorder() {
         onRecordCompleteRef.current = callback;
     }, []);
 
-    return { isListening, startRecording, stopRecording, cancelRecording, setOnRecordComplete };
+    const setOnRecordError = useCallback((callback) => {
+        onRecordErrorRef.current = callback;
+    }, []);
+
+    const getMicLevel = useCallback(() => loudness(analyserRef.current), []);
+
+    return {
+        isListening, startRecording, stopRecording, cancelRecording,
+        setOnRecordComplete, setOnRecordError, getMicLevel,
+    };
 }
