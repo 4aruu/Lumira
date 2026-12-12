@@ -25,7 +25,7 @@ description: "Task list for Lumira's RAG Agent"
 
 **Purpose**: Baseline numbers and the empty package, before any behaviour changes
 
-- [ ] T001 Run the baseline from quickstart.md ("Baseline") and record covered/uncovered/answer-time/crowd numbers with date and model in `specs/004-rag-agent/verification.md`
+- [X] T001 Run the baseline from quickstart.md ("Baseline") and record covered/uncovered/answer-time/crowd numbers with date and model in `specs/004-rag-agent/verification.md`
 - [X] T002 [P] Create the empty package `backend/rag/__init__.py` (module docstring only) and add `rag` to the lint/coverage paths in `backend/pyproject.toml` if paths are listed there
 
 ---
