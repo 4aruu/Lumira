@@ -162,6 +162,15 @@ def test_a_pdf_that_fits_is_given_whole(pdf, monkeypatch):
     assert seen == [("A.pdf", answers.DATASET_DIR / "A.pdf")]  # the PDF, for before it's indexed
 
 
+def test_the_pdf_keeps_its_original_line_layout(pdf, monkeypatch):
+    # The answer model quotes the PDF more faithfully when lines end " \n" as pypdf gives
+    # them; joined with a bare "\n" it paraphrases (specs/004-rag-agent verification.md, US1).
+    monkeypatch.setattr(
+        answers.store, "lines_of", lambda project, path: [(1, "First line"), (2, "second line")]
+    )
+    assert answers.notes_for("A.pdf", "q") == "First line \nsecond line"
+
+
 def test_a_long_pdf_is_searched(pdf, monkeypatch):
     _lines(monkeypatch, "x" * (answers.MAX_NOTES + 1))
     assert answers.notes_for("A.pdf", "q") == "found by search"
@@ -204,6 +213,7 @@ def test_search_reads_the_index(migrated_db, tmp_path):
     index.index_pdf(path)
     found = answers._search("Guard.pdf", "solar panel")
     assert "solar panel" in found
+    assert "It runs on a solar panel. \n" in found  # the same line layout as a whole PDF
     assert len(found) <= answers.MAX_NOTES
     everywhere = answers._search(None, "solar panel")
     assert "[Guard] " in everywhere

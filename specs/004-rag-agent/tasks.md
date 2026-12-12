@@ -68,7 +68,7 @@ description: "Task list for Lumira's RAG Agent"
 - [X] T016 [US1] In `backend/main.py` lifespan, call `rag.store.load_embedder()` and run `rag.index.sync_all(Dataset dir)` in a background thread; register readiness check `search_index` in `backend/core/readiness.py` (contracts/http.md "GET /api/ready")
 - [X] T017 [P] [US1] Show "Processing…" / "Couldn't read this PDF: <reason>" from `index`/`index_error` in `frontend/src/components/Dashboard.jsx`
 - [X] T018 [US1] Delete `backend/ingest.py` and `backend/Utils/`; remove the seven langchain/chromadb pins from `backend/requirements.txt`; update the `isolated_storage` docstring in `backend/tests/conftest.py`; `grep -ri "langchain\|chroma" backend --include=*.py` returns nothing outside comments about the old folder
-- [ ] T019 [US1] Run quickstart.md "US-001" steps 1–6 and `python stress_test.py`; `stress_test.py` must run unchanged; record in `specs/004-rag-agent/verification.md` (answers within ±2 of the T001 baseline, with that tolerance recorded as the constitution V decision for this PR)
+- [X] T019 [US1] Run quickstart.md "US-001" steps 1–6 and `python stress_test.py`; `stress_test.py` must run unchanged; record in `specs/004-rag-agent/verification.md` (answers within ±2 of the T001 baseline, with that tolerance recorded as the constitution V decision for this PR)
 
 **Checkpoint**: PR 1 — Chroma gone, every PDF indexed with pages, no visitor-visible change
 

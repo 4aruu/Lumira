@@ -26,6 +26,9 @@ DATASET_DIR = Path(__file__).resolve().parents[1] / "Dataset"
 # Letters of PDF that fit in CONTEXT_TOKENS next to the instructions, conversation and answer.
 MAX_NOTES = 18_000
 MAX_SENTENCES = 5
+# Lines end " \n", as pypdf extracts them. Measured: with a bare "\n" the answer model
+# paraphrases instead of quoting (specs/004-rag-agent verification.md, US1).
+LINE_BREAK = " \n"
 _CHUNKS = 14  # pieces of PDF to find when it's too long to give whole
 
 
@@ -57,7 +60,7 @@ def notes_for(project: str | None, question: str) -> str:
         except Exception:
             logger.exception("project PDF could not be read; using search instead")
             lines = []
-        text = "\n".join(line for _, line in lines)
+        text = LINE_BREAK.join(line for _, line in lines)
         if 0 < len(text) <= MAX_NOTES:
             return text
     return _search(project, question)
@@ -76,10 +79,10 @@ def _search(project: str | None, question: str) -> str:
         if ids:
             scored.extend(zip((matrix @ query).tolist(), ids, strict=True))
     best = [passage_id for _, passage_id in sorted(scored, reverse=True)[:_CHUNKS]]
-    pieces = [
-        row.text if project else f"[{Path(row.project).stem}] {row.text}"
-        for row in store.passages(best)
-    ]
+    pieces = []
+    for row in store.passages(best):
+        text = LINE_BREAK.join(line for _, line in row.lines)
+        pieces.append(text if project else f"[{Path(row.project).stem}] {text}")
     return "\n\n".join(pieces)[:MAX_NOTES]
 
 

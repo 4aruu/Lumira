@@ -54,3 +54,43 @@ Answered anyway (uncovered). Some may be correct on reading, as the PRD noted:
 | 20 | 20.0 s | 42.4 s |
 
 SC-006 target: ten at once, median under 5 s (now 18.1 s; the PRD measured 16 s).
+
+## T019 — US-001: Lumira's own index (PR 1)
+
+Measured 2026-12-12 on a copy of `data/` (five real PDFs, real embedding model, qwen3.5:4b).
+
+### quickstart.md "US-001"
+
+| Step | Result |
+|---|---|
+| 1. First start | All five PDFs indexed in 2.2 s; pages, sections and titles right; `Dataset/` and `chroma_db/` unchanged (tree hashes compared) |
+| 2. Restart | Nothing re-indexed (0.00 s) |
+| 3. Upload a text PDF | Covered by automated tests (`test_files_index.py`); not clicked through in a browser |
+| 4. Blank / scanned PDF | `failed`: "no readable text (is it a scan?)"; shown in the file list |
+| 5. Delete | 0 passages and 0 keyword entries left for the project |
+| 6. Crash mid-build, restart | No `building` rows; the previous version still answers |
+
+Header/footer removal dropped no line from any of the five PDFs. NutriSwap page 5 is blank.
+
+### `python stress_test.py` (unchanged script)
+
+| | T001 baseline | US-001, first run | US-001, with the line-layout fix |
+|---|---|---|---|
+| Covered right | 113/120 | 107/120 | **112/120** |
+| Uncovered answered anyway | 18/79 | 15/79 | **15/79** |
+| Errors | 0 | 0 | 0 |
+| First words: usual / longest | 1.1 s / 45.7 s | 1.1 s / 6.9 s | 1.1 s / 4.2 s |
+
+**Constitution V decision for this PR:** answers within ±2 of the baseline. Met: 112 vs 113.
+
+**The first run's −6, explained.** The words given to the answer model were identical; only the
+line ends differed. pypdf ends each line `" \n"`; the index joined lines with a bare `"\n"`.
+The six questions that flipped, asked six times each: old layout 26/36, new layout 18/36
+("what did you train it on" 6/6 → 0/6). With a bare `"\n"` the model paraphrased and added
+words not in the PDF ("*specific* gunshot recordings and *typical* forest sounds"); with
+`" \n"` it quoted the PDF ("curated gunshot datasets and recorded forest soundscapes"). The
+notes now keep `" \n"` (`answers.LINE_BREAK`, pinned by a test). The two InfoBot refusals in
+the first run were noise (6/6 and 5/6 on rerun).
+
+Lesson for US-003: the 4B model is sensitive to layout. Any change to the text it reads
+(line numbers) is measured the same way before it is trusted.
