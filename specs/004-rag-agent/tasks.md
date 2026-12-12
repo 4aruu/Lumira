@@ -26,7 +26,7 @@ description: "Task list for Lumira's RAG Agent"
 **Purpose**: Baseline numbers and the empty package, before any behaviour changes
 
 - [ ] T001 Run the baseline from quickstart.md ("Baseline") and record covered/uncovered/answer-time/crowd numbers with date and model in `specs/004-rag-agent/verification.md`
-- [ ] T002 [P] Create the empty package `backend/rag/__init__.py` (module docstring only) and add `rag` to the lint/coverage paths in `backend/pyproject.toml` if paths are listed there
+- [X] T002 [P] Create the empty package `backend/rag/__init__.py` (module docstring only) and add `rag` to the lint/coverage paths in `backend/pyproject.toml` if paths are listed there
 
 ---
 
@@ -36,8 +36,8 @@ description: "Task list for Lumira's RAG Agent"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 Write failing tests in `backend/tests/test_config.py` for new settings: `rag_parallel` (int 1–8, default 4), `rag_max_waiting` (int 0–100, default 8), `rag_relevance_min` (float 0–1, default 0.0 until calibrated in T029), `rag_reranker` (`off`|`on`, default `off`); an invalid value fails startup naming the variable
-- [ ] T004 Add those four fields to `Settings` in `backend/core/config.py` and document them in `backend/.env.example`
+- [X] T003 Write failing tests in `backend/tests/test_config.py` for new settings: `rag_parallel` (int 1–8, default 4), `rag_max_waiting` (int 0–100, default 8), `rag_relevance_min` (float 0–1, default 0.0 until calibrated in T029), `rag_reranker` (`off`|`on`, default `off`); an invalid value fails startup naming the variable
+- [X] T004 Add those four fields to `Settings` in `backend/core/config.py` and document them in `backend/.env.example`
 
 **Checkpoint**: Settings ready; stories can start
 

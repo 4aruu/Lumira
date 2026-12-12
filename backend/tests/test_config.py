@@ -240,3 +240,58 @@ def test_rate_limit_invalid_rejected(monkeypatch, variable):
     with pytest.raises(ValidationError) as exc:
         Settings(_env_file=None)
     assert variable.lower() in str(exc.value)
+
+
+# --- RAG agent settings (specs/004-rag-agent, tasks T003-T004) ---
+
+RAG_DEFAULTS = {
+    "rag_parallel": 4,
+    "rag_max_waiting": 8,
+    "rag_relevance_min": 0.0,
+    "rag_reranker": "off",
+}
+
+
+def test_rag_defaults(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)
+    for name, default in RAG_DEFAULTS.items():
+        assert getattr(settings, name) == default
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("RAG_PARALLEL", "0"),
+        ("RAG_PARALLEL", "9"),
+        ("RAG_PARALLEL", "four"),
+        ("RAG_MAX_WAITING", "-1"),
+        ("RAG_MAX_WAITING", "101"),
+        ("RAG_RELEVANCE_MIN", "-0.1"),
+        ("RAG_RELEVANCE_MIN", "1.5"),
+        ("RAG_RERANKER", "maybe"),
+    ],
+)
+def test_rag_invalid_rejected(monkeypatch, variable, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv(variable, value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert variable.lower() in str(exc.value)
+
+
+def test_rag_values_read_from_environment(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("RAG_PARALLEL", "3")
+    monkeypatch.setenv("RAG_MAX_WAITING", "0")
+    monkeypatch.setenv("RAG_RELEVANCE_MIN", "0.42")
+    monkeypatch.setenv("RAG_RERANKER", "on")
+    settings = Settings(_env_file=None)
+    assert (settings.rag_parallel, settings.rag_max_waiting) == (3, 0)
+    assert (settings.rag_relevance_min, settings.rag_reranker) == (0.42, "on")

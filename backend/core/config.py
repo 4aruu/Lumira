@@ -61,6 +61,17 @@ class Settings(StorageSettings):
     rate_limit_otp_generate_ip: str = "10/hour"
     rate_limit_otp_verify_ip: str = "30/10minutes"
 
+    # --- RAG agent (specs/004-rag-agent, research R7, R8, R13) ---
+    # Answers the model writes at the same time. Ollama is started with as many slots.
+    rag_parallel: int = Field(default=4, ge=1, le=8)
+    # Visitors who may wait for a free slot; anyone after them gets the busy line at once.
+    rag_max_waiting: int = Field(default=8, ge=0, le=100)
+    # The relevance gate: below this, Lumira redirects without asking the model.
+    # 0.0 lets everything through until the stress set calibrates it (task T030).
+    rag_relevance_min: float = Field(default=0.0, ge=0.0, le=1.0)
+    # The optional cross-encoder reranker; kept only if it measurably helps (task T026).
+    rag_reranker: Literal["off", "on"] = "off"
+
     @field_validator("exhibitor_emails", mode="before")
     @classmethod
     def _parse_exhibitor_emails(cls, value: object) -> frozenset[str]:
