@@ -4,6 +4,13 @@ Each covered question comes with a pattern its answer must match. "@team" means 
 project team listed in the PDF.
 """
 
+import re
+
+# Where a project PDF names its team; "@team" matches any capitalised name found after it.
+TEAM = re.compile(
+    r"(?:Core Team|Project Leads|Guidance|Supervision|Guided by)\W+([^\u2022\uf0b7\n]+)", re.I
+)
+
 PROJECTS = {
     "GUARDdataset.pdf": {
         "covered": [

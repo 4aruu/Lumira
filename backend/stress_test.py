@@ -15,11 +15,7 @@ import time
 
 import bot
 from services import answer_model, answers
-from stress_questions import CONVERSATIONS, ODD, PROJECTS
-
-TEAM = re.compile(
-    r"(?:Core Team|Project Leads|Guidance|Supervision|Guided by)\W+([^\u2022\uf0b7\n]+)", re.I
-)
+from stress_questions import CONVERSATIONS, ODD, PROJECTS, TEAM
 
 
 class Crowd:

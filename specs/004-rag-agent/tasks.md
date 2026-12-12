@@ -82,17 +82,17 @@ description: "Task list for Lumira's RAG Agent"
 
 ### Tests for User Story 2 ⚠️ write first, watch fail
 
-- [ ] T020 [P] [US2] Write `backend/tests/test_search.py`: an exact-word question ranks the keyword passage first; a synonym question ranks the meaning passage in the top 4; RRF with k=60 merges two known rankings correctly; user text with FTS operators (`"`, `*`, `NEAR`, `-`) never errors; results are only from the given projects and only from `active` documents; `route_projects` adds a named project only when `allowed()` says so; `relevant()` is false when nothing passes `rag_relevance_min` and there is no keyword hit
-- [ ] T021 [P] [US2] Write `backend/search_test.py` (runnable script, no Ollama): for every covered question in `stress_questions.PROJECTS`, a hit is right when its passage text matches the question's answer pattern; prints recall@4, recall@8, MRR@8, median and p95 search ms, and cross-project hits (must be 0)
+- [X] T020 [P] [US2] Write `backend/tests/test_search.py`: an exact-word question ranks the keyword passage first; a synonym question ranks the meaning passage in the top 4; RRF with k=60 merges two known rankings correctly; user text with FTS operators (`"`, `*`, `NEAR`, `-`) never errors; results are only from the given projects and only from `active` documents; `route_projects` adds a named project only when `allowed()` says so; `relevant()` is false when nothing passes `rag_relevance_min` and there is no keyword hit
+- [X] T021 [P] [US2] Write `backend/search_test.py` (runnable script, no Ollama): for every covered question in `stress_questions.PROJECTS`, a hit is right when its passage text matches the question's answer pattern; prints recall@4, recall@8, MRR@8, median and p95 search ms, and cross-project hits (must be 0)
 
 ### Implementation for User Story 2
 
-- [ ] T022 [US2] Implement `search`, `Hit` and the FTS query sanitiser in `backend/rag/search.py`: BM25 top 30 joined to `passages` scoped by `passages.project` and active `documents.status` (data-model.md), cosine top 30 from `rag.store.vectors`, RRF k=60, top k
-- [ ] T023 [US2] Implement `route_projects` (matches `documents.title` and filename stems, data-model.md) and `relevant` in `backend/rag/search.py`
-- [ ] T024 [US2] Replace the temporary `_search` in `backend/services/answers.py` with `rag.search.search` (passages returned in document order)
-- [ ] T025 [US2] Run `python search_test.py`; record recall@4/@8, MRR@8 and timing in `specs/004-rag-agent/verification.md` (target ≥ 95%, < 50 ms)
+- [X] T022 [US2] Implement `search`, `Hit` and the FTS query sanitiser in `backend/rag/search.py`: BM25 top 30 joined to `passages` scoped by `passages.project` and active `documents.status` (data-model.md), cosine top 30 from `rag.store.vectors`, RRF k=60, top k
+- [X] T023 [US2] Implement `route_projects` (matches `documents.title` and filename stems, data-model.md) and `relevant` in `backend/rag/search.py`
+- [X] T024 [US2] Replace the temporary `_search` in `backend/services/answers.py` with `rag.search.search` (passages returned in document order)
+- [X] T025 [US2] Run `python search_test.py`; record recall@4/@8, MRR@8 and timing in `specs/004-rag-agent/verification.md` (target ≥ 95%, < 50 ms)
 - [ ] T026 [US2] Reranker decision (research R7): ask the user before the ~80 MB download; if approved, add the `rag_reranker == "on"` path with FastEmbed `TextCrossEncoder` in `backend/rag/search.py`, run `search_test.py` both ways, and keep it only for ≥ +3 points recall@4, else remove the path, the `rag_reranker` setting (T004) and its test cases in `backend/tests/test_config.py` (T003) in this PR; record the result either way in `specs/004-rag-agent/verification.md`
-- [ ] T027 [US2] Add `search_test.py` as a non-gating step in `.github/workflows/ci.yml` (two committed PDFs; plan.md Complexity Tracking)
+- [X] T027 [US2] Add `search_test.py` as a non-gating step in `.github/workflows/ci.yml` (two committed PDFs; plan.md Complexity Tracking)
 
 **Checkpoint**: PR 2 — recall@4 ≥ 95% in < 50 ms
 

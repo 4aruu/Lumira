@@ -94,3 +94,36 @@ the first run were noise (6/6 and 5/6 on rerun).
 
 Lesson for US-003: the 4B model is sensitive to layout. Any change to the text it reads
 (line numbers) is measured the same way before it is trusted.
+
+## T025 — US-002: hybrid search (PR 2)
+
+`python search_test.py`, 2026-12-12: a fresh index of the five PDFs in a temporary folder,
+BM25 top 30 + cosine top 30 fused with RRF (k = 60), each covered question searched within its
+own project. A hit is right when its passage matches the question's answer pattern.
+
+| Measure | Result | Target |
+|---|---|---|
+| recall@1 | 86/120 = 71.7% | — |
+| recall@4 | **114/120 = 95.0%** | ≥ 95% (SC-002) |
+| recall@8 | **120/120 = 100%** | — |
+| MRR@8 | 0.822 | — |
+| Search time | median 9.3 ms, p95 10.4 ms | < 50 ms |
+| Passages from another project | 0 | 0 |
+
+The PRD's prototype measured 96% / 100% in 8 ms. Not in the first four: "how fast is the alert"
+(GUARD, rank 7), "how often do payments go through ok" (AGRICHAIN, 5), "do you pay for licences"
+(Busping, 5), "does it have another name" (NutriSwap, 5), "how long do they take now" (InfoBot,
+7), "which semester project is this" (InfoBot, 6).
+
+Answers today are unchanged by this PR: all five PDFs fit whole (≤ 18,000 characters), so search
+only serves longer PDFs and all-projects chat until US-003 uses it for the gate and the pages.
+
+**Relevance gate, first look (calibrated in T030).** The top hit of 93 of the 120 covered
+questions is a keyword hit; the other 27 have a cosine of at least 0.498, and the lowest top
+cosine of any covered question is 0.412. All 79 uncovered questions also pass at that threshold:
+34 have a keyword hit on top, and the other 45 sit on a nearby topic with a cosine above 0.412.
+So the gate alone will not stop off-PDF questions about the project; it only catches questions
+with nothing in common with the PDF. The answer checks in US-003 remain what stops the rest.
+
+**T026, reranker:** not measured. It needs a one-time ~80 MB download, which waits for the
+user's go-ahead (research R7). `RAG_RERANKER` stays `off`.

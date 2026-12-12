@@ -16,7 +16,7 @@ from pathlib import Path
 
 import ollama
 
-from rag import store
+from rag import search, store
 from services.answer_model import CONTEXT_TOKENS, KEEP_ALIVE, MODEL
 
 logger = logging.getLogger(__name__)
@@ -67,20 +67,14 @@ def notes_for(project: str | None, question: str) -> str:
 
 
 def _search(project: str | None, question: str) -> str:
-    """The passages closest in meaning to the question, from Lumira's own index.
-
-    Hybrid keyword + meaning search replaces this in US-002 (specs/004-rag-agent).
-    """
+    """The passages that best answer the question (hybrid search), in the PDF's own order."""
     projects = [Path(project).name] if project else store.indexed_projects()
-    query = store.embed_query(question)
-    scored: list[tuple[float, int]] = []
-    for name in projects:
-        matrix, ids = store.vectors(name)
-        if ids:
-            scored.extend(zip((matrix @ query).tolist(), ids, strict=True))
-    best = [passage_id for _, passage_id in sorted(scored, reverse=True)[:_CHUNKS]]
+    hits = search.search(question, projects, k=_CHUNKS)
+    rows = sorted(
+        store.passages([hit.passage_id for hit in hits]), key=lambda r: (r.project, r.ord)
+    )
     pieces = []
-    for row in store.passages(best):
+    for row in rows:
         text = LINE_BREAK.join(line for _, line in row.lines)
         pieces.append(text if project else f"[{Path(row.project).stem}] {text}")
     return "\n\n".join(pieces)[:MAX_NOTES]

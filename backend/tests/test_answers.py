@@ -219,6 +219,22 @@ def test_search_reads_the_index(migrated_db, tmp_path):
     assert "[Guard] " in everywhere
 
 
+def test_search_gives_passages_in_the_pdfs_order(migrated_db, tmp_path):
+    from rag import index
+    from tests.pdf_maker import filler, make_pdf
+
+    path = make_pdf(
+        tmp_path / "Guard.pdf",
+        [
+            ["GUARD", "1. Radio", "It sends alerts over LoRaWAN.", *filler("radio", 20)],
+            ["2. Power", "It runs on a solar panel.", *filler("power", 20)],
+        ],
+    )
+    index.index_pdf(path)
+    found = answers._search("Guard.pdf", "solar panel or LoRaWAN radio")
+    assert found.index("LoRaWAN") < found.index("solar panel")
+
+
 # --- asking the model ---------------------------------------------------------------------
 
 

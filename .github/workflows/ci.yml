@@ -28,3 +28,7 @@ jobs:
         run: ruff format --check .
       - name: Test
         run: pytest -q
+      - name: Search quality (report only)
+        # Prints recall and timing on the committed PDFs; never fails the build.
+        run: python search_test.py
+        continue-on-error: true
