@@ -48,8 +48,7 @@ python search_test.py
 
 Expect recall@4 ≥ 95%, recall@8 ≈ 100%, MRR@8 recorded, median search < 50 ms, 0 cross-project
 passages.
-Reranker: only with the user's go-ahead for the ~80 MB download, run
-`$env:RAG_RERANKER="on"; python search_test.py`, and keep it only for ≥ +3 points.
+Reranker: measured in T026 and left out (verification.md); there is nothing to switch on.
 
 ## US-003: agent
 

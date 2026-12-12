@@ -248,7 +248,6 @@ RAG_DEFAULTS = {
     "rag_parallel": 4,
     "rag_max_waiting": 8,
     "rag_relevance_min": 0.0,
-    "rag_reranker": "off",
 }
 
 
@@ -259,6 +258,8 @@ def test_rag_defaults(monkeypatch):
     settings = Settings(_env_file=None)
     for name, default in RAG_DEFAULTS.items():
         assert getattr(settings, name) == default
+    # Measured in T026 and left out (specs/004-rag-agent/verification.md): no reranker setting.
+    assert not hasattr(settings, "rag_reranker")
 
 
 @pytest.mark.parametrize(
@@ -271,7 +272,6 @@ def test_rag_defaults(monkeypatch):
         ("RAG_MAX_WAITING", "101"),
         ("RAG_RELEVANCE_MIN", "-0.1"),
         ("RAG_RELEVANCE_MIN", "1.5"),
-        ("RAG_RERANKER", "maybe"),
     ],
 )
 def test_rag_invalid_rejected(monkeypatch, variable, value):
@@ -291,7 +291,6 @@ def test_rag_values_read_from_environment(monkeypatch):
     monkeypatch.setenv("RAG_PARALLEL", "3")
     monkeypatch.setenv("RAG_MAX_WAITING", "0")
     monkeypatch.setenv("RAG_RELEVANCE_MIN", "0.42")
-    monkeypatch.setenv("RAG_RERANKER", "on")
     settings = Settings(_env_file=None)
     assert (settings.rag_parallel, settings.rag_max_waiting) == (3, 0)
-    assert (settings.rag_relevance_min, settings.rag_reranker) == (0.42, "on")
+    assert settings.rag_relevance_min == 0.42

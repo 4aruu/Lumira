@@ -104,7 +104,7 @@ backend/
 ├── routes/files.py              # US-001 upload/convert/delete call rag.index; list shows index state
 ├── routes/chat.py               # US-003 /api/suggestions reads lines from rag.store
 ├── routes/analytics_routes.py   # US-005 unanswered + traces routes; clear also clears traces
-├── core/config.py               # RAG_PARALLEL, RAG_MAX_WAITING, RAG_RELEVANCE_MIN, RAG_RERANKER
+├── core/config.py               # RAG_PARALLEL, RAG_MAX_WAITING, RAG_RELEVANCE_MIN
 ├── core/preflight.py            # US-004 OLLAMA_NUM_PARALLEL for an Ollama it starts
 ├── main.py                      # US-001 load embedder, sync_all in background; US-004 prepare
 ├── search_test.py               # US-002 recall@k and timing, no Ollama

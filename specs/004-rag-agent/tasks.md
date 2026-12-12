@@ -91,7 +91,7 @@ description: "Task list for Lumira's RAG Agent"
 - [X] T023 [US2] Implement `route_projects` (matches `documents.title` and filename stems, data-model.md) and `relevant` in `backend/rag/search.py`
 - [X] T024 [US2] Replace the temporary `_search` in `backend/services/answers.py` with `rag.search.search` (passages returned in document order)
 - [X] T025 [US2] Run `python search_test.py`; record recall@4/@8, MRR@8 and timing in `specs/004-rag-agent/verification.md` (target ≥ 95%, < 50 ms)
-- [ ] T026 [US2] Reranker decision (research R7): ask the user before the ~80 MB download; if approved, add the `rag_reranker == "on"` path with FastEmbed `TextCrossEncoder` in `backend/rag/search.py`, run `search_test.py` both ways, and keep it only for ≥ +3 points recall@4, else remove the path, the `rag_reranker` setting (T004) and its test cases in `backend/tests/test_config.py` (T003) in this PR; record the result either way in `specs/004-rag-agent/verification.md`
+- [X] T026 [US2] Reranker decision (research R7): ask the user before the ~80 MB download; if approved, add the `rag_reranker == "on"` path with FastEmbed `TextCrossEncoder` in `backend/rag/search.py`, run `search_test.py` both ways, and keep it only for ≥ +3 points recall@4, else remove the path, the `rag_reranker` setting (T004) and its test cases in `backend/tests/test_config.py` (T003) in this PR; record the result either way in `specs/004-rag-agent/verification.md`
 - [X] T027 [US2] Add `search_test.py` as a non-gating step in `.github/workflows/ci.yml` (two committed PDFs; plan.md Complexity Tracking)
 
 **Checkpoint**: PR 2 — recall@4 ≥ 95% in < 50 ms

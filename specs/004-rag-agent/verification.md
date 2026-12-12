@@ -125,5 +125,36 @@ cosine of any covered question is 0.412. All 79 uncovered questions also pass at
 So the gate alone will not stop off-PDF questions about the project; it only catches questions
 with nothing in common with the PDF. The answer checks in US-003 remain what stops the rest.
 
-**T026, reranker:** not measured. It needs a one-time ~80 MB download, which waits for the
-user's go-ahead (research R7). `RAG_RERANKER` stays `off`.
+## T026: the reranker (2026-12-12)
+
+Downloaded with the user's go-ahead: `Xenova/ms-marco-MiniLM-L-6-v2` (88 MB on disk), FastEmbed
+`TextCrossEncoder`, scoring `context header + passage text`. Measured with `search_test.py`, with
+the fused results re-sorted by the reranker before the top 8 are taken. "Depth" is how many fused
+passages the reranker re-sorts. The timings are search plus rerank, on the booth laptop's CPU.
+
+| Depth | recall@1 | recall@4 | recall@8 | MRR@8 | Median | p95 |
+|---|---|---|---|---|---|---|
+| none (today) | 71.7% | 95.0% (114) | 100% | 0.822 | 9.5 ms | 12.4 ms |
+| 8 | 80.8% | 97.5% (117) | 100% | 0.892 | 115 ms | 154 ms |
+| 12 | 81.7% | 98.3% (118) | 100% | 0.899 | 154 ms | 205 ms |
+| 16 | 80.8% | 98.3% (118) | 99.2% | 0.890 | 189 ms | 289 ms |
+| 20 | 80.8% | 98.3% (118) | 99.2% | 0.890 | 208 ms | 262 ms |
+| 30 | 80.8% | 98.3% (118) | 99.2% | 0.890 | 177 ms | 241 ms |
+
+**Decision: left out.** At depth 12 and above it passes FR-012's bar (+3.3 points recall@4).
+Passing that bar is required, not enough on its own, and three things weigh against it:
+
+1. **It breaks SC-002.** Search goes from 9.5 ms to 115–210 ms against a 50 ms limit. It also
+   takes about a tenth of SC-005's 1.5 s budget for a checked answer.
+2. **The agent would gain nothing.** R9 gives the model the whole PDF when it fits (all five do
+   today), or else the top 8 passages in document order. Recall@8 is already 100% without the
+   reranker, and putting the passages in document order discards its re-sorting. What it improves,
+   the order within the top 8, never reaches the model.
+3. **The gain is thin and tuned on the test.** +4 questions of 120, and the depth that keeps
+   recall@8 at 100% (12) was picked on these same 120 questions. At depths 16–30 it pushes one
+   right passage out of the top 8 ("how often do payments go through ok").
+
+Removed in this PR: the `rag_reranker` setting, its `.env.example` entry and its config test
+cases. A test now checks the setting stays gone. The downloaded model sits unused in
+`backend/data/models/fastembed/` (git-ignored) and can be deleted. Revisit it only if the agent
+ever hands the model fewer passages than it finds.

@@ -77,6 +77,10 @@ Phase 0 for [plan.md](plan.md). Every decision below either comes from the PRD's
   otherwise the setting and code are removed in the same PR.
 - **Rationale:** constitution II (new outbound fetch named and approved). Reranking with the answer
   model was measured at 95% and 917 ms: out.
+- **Outcome (T026, 2026-12-12):** measured +3.3 points recall@4 (95.0% → 98.3%) but 115–210 ms per
+  search, against SC-002's 50 ms; recall@8 was already 100%, and R9 hands the model the top 8 in
+  document order, so answers could not gain. Left out; the setting was removed
+  (verification.md, T026).
 
 ## R8. Relevance gate (constitution I, FR-018)
 

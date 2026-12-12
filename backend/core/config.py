@@ -69,8 +69,6 @@ class Settings(StorageSettings):
     # The relevance gate: below this, Lumira redirects without asking the model.
     # 0.0 lets everything through until the stress set calibrates it (task T030).
     rag_relevance_min: float = Field(default=0.0, ge=0.0, le=1.0)
-    # The optional cross-encoder reranker; kept only if it measurably helps (task T026).
-    rag_reranker: Literal["off", "on"] = "off"
 
     @field_validator("exhibitor_emails", mode="before")
     @classmethod
