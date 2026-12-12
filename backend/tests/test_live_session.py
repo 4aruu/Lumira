@@ -8,21 +8,10 @@ PROJECT = "Live.pdf"
 
 
 @pytest.fixture
-def heartbeat(client, monkeypatch, isolated_storage):
+def heartbeat(client, monkeypatch, isolated_storage, migrated_db):
     import analytics
-    from routes import files
 
     monkeypatch.setattr(analytics, "heartbeat_session", lambda *a, **k: None)
-
-    class _NoVectors:  # delete_file's vector cleanup must not touch the real chroma_db
-        def __init__(self, *a, **k):
-            pass
-
-        def delete(self, *a, **k):
-            pass
-
-    monkeypatch.setattr(files, "Chroma", _NoVectors)
-    monkeypatch.setattr(files, "FastEmbedEmbeddings", lambda *a, **k: None)
 
     def _beat(project=PROJECT):
         return client.post(

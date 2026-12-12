@@ -15,8 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import ollama
-from pypdf import PdfReader
 
+from rag import store
 from services.answer_model import CONTEXT_TOKENS, KEEP_ALIVE, MODEL
 
 logger = logging.getLogger(__name__)
@@ -51,34 +51,34 @@ def notes_for(project: str | None, question: str) -> str:
     None means all projects. Returns "" if there is nothing to read.
     """
     if project:
-        path = DATASET_DIR / Path(project).name
+        name = Path(project).name
         try:
-            text = _pdf_text(path, path.stat().st_mtime_ns)
+            lines = store.lines_of(name, DATASET_DIR / name)
         except Exception:
-            logger.exception("project PDF could not be read; using the search index instead")
-            text = ""
+            logger.exception("project PDF could not be read; using search instead")
+            lines = []
+        text = "\n".join(line for _, line in lines)
         if 0 < len(text) <= MAX_NOTES:
             return text
     return _search(project, question)
 
 
-@lru_cache(maxsize=32)
-def _pdf_text(path: Path, changed: int) -> str:
-    """`changed` only makes a replaced PDF a different cache entry."""
-    pages = (page.extract_text() or "" for page in PdfReader(path).pages)
-    return re.sub(r"[ \t]+", " ", "\n".join(pages)).strip()
-
-
 def _search(project: str | None, question: str) -> str:
-    from Utils.pdfvectorising import vectorstore  # slow to import, and rarely needed
+    """The passages closest in meaning to the question, from Lumira's own index.
 
-    source = {"source": str(DATASET_DIR / Path(project).name)} if project else None
-    found = vectorstore.similarity_search(question, k=_CHUNKS, filter=source)
+    Hybrid keyword + meaning search replaces this in US-002 (specs/004-rag-agent).
+    """
+    projects = [Path(project).name] if project else store.indexed_projects()
+    query = store.embed_query(question)
+    scored: list[tuple[float, int]] = []
+    for name in projects:
+        matrix, ids = store.vectors(name)
+        if ids:
+            scored.extend(zip((matrix @ query).tolist(), ids, strict=True))
+    best = [passage_id for _, passage_id in sorted(scored, reverse=True)[:_CHUNKS]]
     pieces = [
-        piece.page_content
-        if project
-        else f"[{Path(piece.metadata.get('source', '')).stem}] {piece.page_content}"
-        for piece in found
+        row.text if project else f"[{Path(row.project).stem}] {row.text}"
+        for row in store.passages(best)
     ]
     return "\n\n".join(pieces)[:MAX_NOTES]
 

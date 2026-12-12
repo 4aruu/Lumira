@@ -145,35 +145,68 @@ def pdf(monkeypatch, tmp_path):
     return searched
 
 
+def _lines(monkeypatch, text, seen=None):
+    def lines_of(project, path):
+        if seen is not None:
+            seen.append((project, path))
+        return [(1, text)] if text else []
+
+    monkeypatch.setattr(answers.store, "lines_of", lines_of)
+
+
 def test_a_pdf_that_fits_is_given_whole(pdf, monkeypatch):
-    monkeypatch.setattr(answers, "_pdf_text", lambda path, changed: "all of it")
+    seen = []
+    _lines(monkeypatch, "all of it", seen)
     assert answers.notes_for("A.pdf", "q") == "all of it"
     assert pdf == []
+    assert seen == [("A.pdf", answers.DATASET_DIR / "A.pdf")]  # the PDF, for before it's indexed
 
 
 def test_a_long_pdf_is_searched(pdf, monkeypatch):
-    monkeypatch.setattr(answers, "_pdf_text", lambda path, changed: "x" * (answers.MAX_NOTES + 1))
+    _lines(monkeypatch, "x" * (answers.MAX_NOTES + 1))
     assert answers.notes_for("A.pdf", "q") == "found by search"
     assert pdf == ["q"]
 
 
-def test_an_unreadable_pdf_is_searched(pdf):
+def test_an_unreadable_pdf_is_searched(pdf, monkeypatch):
+    _lines(monkeypatch, "")
     assert answers.notes_for("A.pdf", "q") == "found by search"
+
+
+def test_an_index_error_falls_back_to_search(pdf, monkeypatch, caplog):
+    def broken(project, path):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(answers.store, "lines_of", broken)
+    assert answers.notes_for("A.pdf", "q") == "found by search"
+    assert "could not be read" in caplog.text
 
 
 def test_all_projects_chat_is_searched(pdf):
     assert answers.notes_for(None, "q") == "found by search"
 
 
-def test_a_replaced_pdf_is_read_again(pdf, monkeypatch):
-    reads = []
-    monkeypatch.setattr(answers, "_pdf_text", lambda path, changed: reads.append(changed) or "text")
-    answers.notes_for("A.pdf", "q")
-    import os
+def test_a_project_name_cannot_leave_the_dataset_folder(pdf, monkeypatch):
+    seen = []
+    _lines(monkeypatch, "text", seen)
+    answers.notes_for("../../secret.pdf", "q")
+    assert seen == [("secret.pdf", answers.DATASET_DIR / "secret.pdf")]
 
-    os.utime(answers.DATASET_DIR / "A.pdf", (1, 1))
-    answers.notes_for("A.pdf", "q")
-    assert reads[0] != reads[1]
+
+def test_search_reads_the_index(migrated_db, tmp_path):
+    from rag import index
+    from tests.pdf_maker import filler, make_pdf
+
+    path = make_pdf(
+        tmp_path / "Guard.pdf",
+        [["GUARD", "1. Power", "It runs on a solar panel.", *filler("power", 30)]],
+    )
+    index.index_pdf(path)
+    found = answers._search("Guard.pdf", "solar panel")
+    assert "solar panel" in found
+    assert len(found) <= answers.MAX_NOTES
+    everywhere = answers._search(None, "solar panel")
+    assert "[Guard] " in everywhere
 
 
 # --- asking the model ---------------------------------------------------------------------

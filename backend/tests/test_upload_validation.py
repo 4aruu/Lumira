@@ -36,10 +36,10 @@ def _zip_without_document() -> bytes:
 
 @pytest.fixture
 def ingested(monkeypatch):
-    from routes import files
+    from rag import index
 
     calls: list[str] = []
-    monkeypatch.setattr(files, "ingest_document", lambda path: calls.append(path))
+    monkeypatch.setattr(index, "index_in_background", lambda path: calls.append(path))
     return calls
 
 

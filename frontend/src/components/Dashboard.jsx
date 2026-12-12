@@ -273,6 +273,14 @@ const Dashboard = ({
                                     <div>
                                         <p className="text-white font-semibold">{f.name}</p>
                                         <p className="text-slate-500 text-sm">{f.size}</p>
+                                        {f.index === 'building' && (
+                                            <p className="text-amber-400 text-xs">Getting ready to answer…</p>
+                                        )}
+                                        {f.index === 'failed' && (
+                                            <p className="text-red-400 text-xs" role="alert">
+                                                Lumira can't read this PDF: {f.index_error || 'unknown reason'}. Upload a text PDF instead.
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 

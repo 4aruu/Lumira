@@ -18,6 +18,9 @@ from core.middleware import RequestIdMiddleware
 from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
 from get_models import PARAKEET, SUPERTONIC
+from rag import index as rag_index
+from rag import store as rag_store
+from routes import files as files_routes
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
@@ -41,6 +44,11 @@ def create_app(settings: Settings) -> FastAPI:
             transcription.load(settings.data_dir / "models" / PARAKEET.name)
         speech.load(settings.data_dir / "models" / SUPERTONIC.name)
         answer_model.load_answer_model()
+        try:
+            rag_store.load_embedder()
+        except Exception:  # Lumira still starts; /api/ready reports search_index as not ok
+            logger.exception("embedding model failed to load")
+        rag_index.sync_in_background(Path(files_routes._get_upload_dir()))
         yield
 
     app = FastAPI(lifespan=lifespan)
@@ -62,6 +70,7 @@ def create_app(settings: Settings) -> FastAPI:
     registry.register("database", database_check)
     registry.register("answer_model", answer_model.answer_model_check)
     registry.register("speech", speech.check)
+    registry.register("search_index", rag_index.check)
     if settings.stt_enabled:
         registry.register("transcription", transcription.check)
 

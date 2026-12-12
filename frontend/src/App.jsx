@@ -193,6 +193,14 @@ export default function App() {
     } catch (error) { console.error("Network Error:", error); }
   };
 
+  // A new PDF is indexed in the background: look again until none is still building.
+  const stillBuilding = isAdmin && files.some(f => f.index === 'building');
+  useEffect(() => {
+    if (!stillBuilding) return;
+    const timer = setTimeout(fetchUploadedFiles, 3000);
+    return () => clearTimeout(timer);
+  }, [stillBuilding, files]);
+
   const handleDeleteFile = async (filename) => {
     if (!confirm(`Delete "${filename}"? This will invalidate any QR codes for this dataset.`)) return;
     try {
