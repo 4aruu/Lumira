@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch, clearToken, newSessionId, onAuthExpired } from './api';
 
 // --- Components ---
-import MouseGlow from './components/MouseGlow';
 import LandingPage from './components/LandingPage';
 import ExhibitorLogin from './components/ExhibitorLogin';
 import Dashboard from './components/Dashboard';
@@ -14,6 +13,7 @@ import QrUnavailable from './components/QrUnavailable';
 // --- Hooks ---
 import useAudio, { takeSentences } from './hooks/useAudio';
 import { splitReply } from './replyPages';
+import { projectTitle } from './placard';
 import useRecorder from './hooks/useRecorder';
 
 export default function App() {
@@ -129,15 +129,6 @@ export default function App() {
 
   // --- Helpers ---
   /** The project's name, from its file: "GUARDdataset.pdf" is GUARD */
-  const cleanProductName = (filename) => {
-    const name = (filename || '')
-      .replace(/\.pdf$/i, '')
-      .replace(/[_-]+/g, ' ')
-      .replace(/\s*data\s?set$/i, '')
-      .trim();
-    return name || 'this project';
-  };
-
   // --- QR Scan Detection (with validation) ---
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -594,12 +585,7 @@ export default function App() {
   };
 
   return (
-    <div className={`w-full h-screen text-white font-sans selection:bg-violet-500/30 relative bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 ${view === 'landing' ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'}`}>
-      {view !== 'chat' && view !== 'goodbye' && <MouseGlow />}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-violet-600/20 blur-[120px] animate-blob" />
-        <div className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] rounded-full bg-indigo-600/20 blur-[120px] animate-blob animation-delay-2000" />
-      </div>
+    <div className="pc-app">
       {view === 'landing' && <LandingPage onNavigate={setView} />}
       {view === 'goodbye' && <ThankYou />}
       {view === 'qr-unavailable' && (
@@ -647,7 +633,7 @@ export default function App() {
           status={status}
           notice={notice}
           spoken={spoken}
-          projectName={cleanProductName(activeFile)}
+          projectName={projectTitle(activeFile)}
           activeFile={activeFile}
           isAdmin={isAdmin}
           isMuted={isMuted}
