@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import Dashboard from '../components/Dashboard';
 import Toasts from '../components/Toasts';
+import DatasetNotFound from '../components/DatasetNotFound';
+import QrUnavailable from '../components/QrUnavailable';
 import * as msg from '../messages';
 
 // Development only (never in a production build): screens that normally need a login or a
 // scanned QR, filled with sample data, so they can be checked at every screen size.
-// /?preview=dashboard   /?preview=dashboard&empty
+// /?preview=dashboard   /?preview=dashboard&empty   /?preview=not-found
+// /?preview=unavailable&reason=destroyed   /?preview=unavailable&reason=inactive
 const SAMPLE_FILES = [
     { name: 'GUARD.pdf', size: '1.2 MB', status: 'Active', qr_state: 'active', index: 'ready' },
     { name: 'Smart_Irrigation_System_for_Semi_Arid_Farms_dataset.pdf', size: '3.4 MB', status: 'Active', qr_state: 'inactive', index: 'building' },
@@ -64,6 +67,16 @@ function DashboardPreview() {
     );
 }
 
+const LONG_NAME = 'Smart_Irrigation_System_for_Semi_Arid_Farms_dataset.pdf';
+
+function Screen({ screen }) {
+    const params = new URLSearchParams(window.location.search);
+    if (screen === 'dashboard') return <DashboardPreview />;
+    if (screen === 'not-found') return <DatasetNotFound projectName={LONG_NAME} onGoHome={say('go home')} />;
+    if (screen === 'unavailable') return <QrUnavailable projectName="GUARD.pdf" reason={params.get('reason')} />;
+    return <p>Unknown preview: {screen}</p>;
+}
+
 export default function Preview({ screen }) {
-    return <div className="pc-app">{screen === 'dashboard' ? <DashboardPreview /> : <p>Unknown preview: {screen}</p>}</div>;
+    return <div className="pc-app"><Screen screen={screen} /></div>;
 }
