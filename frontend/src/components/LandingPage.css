@@ -1,0 +1,177 @@
+/* Home page: a headline like an exhibit title, the live phone between two placards,
+   the three promises in a framed strip, and how it works in three numbered placards. */
+.lp {
+  --gutter: clamp(20px, 5vw, 56px);
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(90% 50% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--field);
+}
+.lp main { flex: 1; }
+
+.lp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px var(--gutter);
+}
+.lp-nav { display: flex; align-items: center; gap: 6px; }
+/* On the narrowest phones the page itself leads to "How it works"; keep the portal button. */
+@media (max-width: 400px) { .lp-nav a { display: none; } }
+
+.lp-hero {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: clamp(28px, 7vw, 72px) var(--gutter) 8px;
+  text-align: center;
+}
+.lp-hero h1 {
+  margin: 14px auto 16px;
+  max-width: 13ch;
+  font-size: clamp(2.6rem, 8vw, 4.6rem);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.lp-hero h1 em { color: var(--accent); font-style: italic; }
+.lp-lede {
+  max-width: 40ch;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 2.2vw, 1.25rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* Stage: phone first on small screens; placard | phone | placard from 960px. */
+.lp-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "phone" "show" "exhibitors";
+  justify-items: center;
+  gap: 32px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(32px, 6vw, 56px) var(--gutter);
+}
+.lp-phone { grid-area: phone; }
+.lp-placard--show { grid-area: show; }
+.lp-placard--exhibitors { grid-area: exhibitors; }
+@media (min-width: 640px) {
+  .lp-stage {
+    grid-template-columns: repeat(2, minmax(0, 280px));
+    grid-template-areas: "phone phone" "show exhibitors";
+    justify-content: center;
+    align-items: start;
+  }
+}
+@media (min-width: 960px) {
+  .lp-stage {
+    grid-template-columns: minmax(0, 250px) auto minmax(0, 250px);
+    grid-template-areas: "show phone exhibitors";
+    align-items: center;
+    gap: 48px;
+  }
+}
+
+.lp-placard {
+  width: 100%;
+  max-width: 320px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lp-placard-title { font-size: 1.6rem; line-height: 1.15; }
+.lp-placard-title--small { font-size: 1.2rem; line-height: 1.3; }
+.lp-placard-text { color: var(--muted); font-size: 0.95rem; }
+.lp-placard .pc-btn { margin-top: 6px; }
+
+/* The phone: the real visitor screen in a plain frame. */
+.pd-phone {
+  position: relative;
+  width: 300px;
+  height: 640px;
+  padding: 12px;
+  border-radius: 44px;
+  background: #0b0720;
+  box-shadow: 0 0 0 1px var(--line), 0 30px 70px -24px #000;
+}
+.pd-notch {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  width: 112px;
+  height: 26px;
+  border-radius: 0 0 16px 16px;
+  background: #0b0720;
+  z-index: 1;
+}
+.pd-screen { width: 100%; height: 100%; border-radius: 32px; overflow: hidden; background: var(--field); }
+.pd-screen iframe { border: 0; display: block; transform-origin: top left; pointer-events: none; }
+@media (max-width: 359px) { .pd-phone { zoom: 0.85; } }
+
+/* The three promises, framed like a label strip. */
+.lp-facts {
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0;
+  border-block: 1px solid var(--line);
+}
+.lp-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px var(--gutter);
+  font-size: 1.1rem;
+}
+.lp-facts li + li { border-top: 1px solid var(--line); }
+@media (min-width: 640px) {
+  .lp-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); width: calc(100% - 2 * var(--gutter)); border: 1px solid var(--line); }
+  .lp-facts li { padding: 18px 20px; }
+  .lp-facts li + li { border-top: 0; border-left: 1px solid var(--line); }
+}
+
+.lp-how {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(48px, 9vw, 96px) var(--gutter);
+  scroll-margin-top: 16px;
+}
+.lp-how h2 {
+  margin: 10px 0 32px;
+  max-width: 22ch;
+  font-size: clamp(1.8rem, 4.5vw, 2.6rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.lp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+.lp-steps .lp-placard { max-width: none; }
+@media (min-width: 760px) { .lp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.lp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 20px var(--gutter) 28px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
