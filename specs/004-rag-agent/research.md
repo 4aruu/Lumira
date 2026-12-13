@@ -111,6 +111,11 @@ Phase 0 for [plan.md](plan.md). Every decision below either comes from the PRD's
   lengths and "owns up" phrases) runs against the gathered text, and additionally requires every
   cited line number to exist. The model check (`holds_up`) is given only the cited lines.
   The second-thought retry fires when `kind == "missing"` but the cited lines exist (FR-015: once).
+- **Changed in US3 (measured):** the check reads each cited line with 2 lines either side and the
+  heading it sits under (`Notes.context`), not the cited lines alone. A PDF line is a line of
+  layout, so a sentence wraps over two or three; on its own a cited line is half a sentence. With
+  cited lines alone, 72/120 covered questions passed; 37 of the 48 misses were right answers
+  refused for want of the rest of the sentence. See verification.md, T038.
 - **Rationale:** PRD measurement: uncovered-but-answered 16 → 7 of 79; the check on cited lines
   only costs 0.5 s instead of about 1 s; answer + check about 1.3 s.
 - **Pages:** an answer's pages are the distinct pages of its cited lines, in order.

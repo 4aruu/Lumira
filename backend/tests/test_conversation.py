@@ -5,35 +5,41 @@ import json
 import pytest
 
 NOTES = "1. Introduction\nIt listens for gunshots.\n5. Methodology\nIt uses a microphone."
+TRAILER = "SOURCES_METADATA:"
 
 
 @pytest.fixture
 def lumira(monkeypatch):
     """say(text) -> Lumira's reply; say.model queues what the model writes; say.asked records it."""
     import bot
+    from rag import agent
     from services import answers
-    from services.answers import Draft
+    from services.answers import Draft, Line, Notes
 
     monkeypatch.setattr(bot, "_visitors", type(bot._visitors)())
-    monkeypatch.setattr(answers, "notes_for", lambda project, question: NOTES)
+    # Line 2 ("It listens for gunshots.") is on page 2; the gate always lets it through.
+    notes = Notes([Line("A.pdf", page, text) for page, text in enumerate(NOTES.split("\n"), 1)])
+    monkeypatch.setattr(agent, "route", lambda question, project, allowed: [project])
+    monkeypatch.setattr(agent, "gather", lambda question, projects: agent.Gathered(notes, True))
+    monkeypatch.setattr(agent, "text_of", lambda project: NOTES)
     queue, asked = [], []
 
-    def _write(notes, turns, message):
+    def _write(notes, turns, message, timeout=None):
         asked.append((message, list(turns)))
-        draft = queue.pop(0) if queue else Draft("missing", "", "")
+        draft = queue.pop(0) if queue else Draft("missing", (), "")
         if isinstance(draft, Exception):
             raise draft
         return draft
 
     monkeypatch.setattr(answers, "best_draft", _write)
-    monkeypatch.setattr(answers, "holds_up", lambda *args: say.holds_up)
+    monkeypatch.setattr(answers, "holds_up", lambda *args, **kwargs: say.holds_up)
 
     def say(text, project="A.pdf", session="s_1_abcdef"):
         return "".join(bot.ask_lumira(text, project, session_id=session))
 
     say.model, say.asked, say.holds_up = queue, asked, True
-    say.answer = lambda reply: queue.append(Draft("answer", "listens for gunshots", reply))
-    say.kind = lambda kind: queue.append(Draft(kind, "", ""))
+    say.answer = lambda reply: queue.append(Draft("answer", (2,), reply))
+    say.kind = lambda kind: queue.append(Draft(kind, (), ""))
     return say
 
 
@@ -148,11 +154,16 @@ def test_a_muddled_model_is_handled_politely(lumira):
 
 
 @pytest.mark.parametrize("problem", [ConnectionError("off"), RuntimeError("boom")])
-def test_a_broken_model_is_an_error_notice(lumira, problem):
+def test_a_broken_model_gets_a_polite_line(lumira, problem, caplog):
+    # FR-016 and T033: any failure is the personality's polite line, never error text; the
+    # exhibitor finds it in the log and on /api/ready.
+    from services import personality
+
     lumira.model.append(problem)
     reply = lumira("what is it")
-    assert reply.startswith("ERROR_NOTIFICATION: ")
+    assert reply in personality.LINES["muddled"]
     assert "boom" not in reply
+    assert "answer" in caplog.text
 
 
 def test_visitors_do_not_share_a_conversation(lumira):
@@ -178,3 +189,75 @@ def test_visitors_words_stay_out_of_the_log(lumira, caplog, capsys):
     caplog.set_level(logging.DEBUG)
     lumira("my secret question")
     assert "secret" not in caplog.text + json.dumps(capsys.readouterr())
+
+
+# ---- Pages, after a checked answer only (contracts/http.md) --------------------------------
+
+
+def test_a_checked_answer_ends_with_its_pages(lumira):
+    lumira.answer("It listens for gunshots.")
+    reply = lumira("what is it")
+    text, trailer = reply.split(TRAILER)
+    assert "It listens for gunshots." in text
+    assert text.endswith("\n")
+    assert json.loads(trailer) == {"project": "A.pdf", "pages": [2]}
+
+
+def test_the_pages_come_last_and_alone(lumira):
+    import bot
+
+    lumira.answer("It listens for gunshots.")
+    pieces = list(bot.ask_lumira("what is it", "A.pdf", session_id="s_1_abcdef"))
+    assert pieces[-1].startswith(f"\n{TRAILER}")
+    assert all(TRAILER not in piece for piece in pieces[:-1])
+
+
+def test_repeating_an_answer_does_not_repeat_its_pages(lumira):
+    lumira.answer("It listens for gunshots.")
+    lumira("what is it")
+    again = lumira("can you repeat that?")
+    assert "It listens for gunshots." in again and TRAILER not in again
+
+
+@pytest.mark.parametrize("kind", ["missing", "trick", "upset", "praise", "chat"])
+def test_a_refusal_has_no_pages(lumira, kind):
+    lumira.kind(kind)
+    assert TRAILER not in lumira("blah blah")
+
+
+def test_a_failed_second_look_has_no_pages(lumira):
+    lumira.holds_up = False
+    lumira.answer("It listens for gunshots.")
+    assert TRAILER not in lumira("what is it")
+
+
+def test_small_talk_and_nonsense_have_no_pages(lumira):
+    assert TRAILER not in lumira("hi") + lumira("asdfghjkl")
+
+
+def test_a_broken_model_has_no_pages(lumira):
+    lumira.model.append(ConnectionError("off"))
+    assert TRAILER not in lumira("what is it")
+
+
+def test_a_timeout_is_a_polite_line(lumira):
+    import httpx
+
+    lumira.model.append(httpx.ReadTimeout("slow"))
+    reply = lumira("what is it")
+    assert reply and "ERROR_NOTIFICATION" not in reply and TRAILER not in reply
+
+
+def test_the_visitors_allowed_projects_reach_the_agent(lumira, monkeypatch):
+    import bot
+    from rag import agent
+
+    seen = []
+    monkeypatch.setattr(
+        agent,
+        "route",
+        lambda question, project, allowed: seen.append(allowed("B.pdf")) or [project],
+    )
+    "".join(bot.ask_lumira("what is it", "A.pdf", "s_1_abcdef", allowed=lambda p: p == "B.pdf"))
+    "".join(bot.ask_lumira("what is it", "A.pdf", "s_1_abcdef"))
+    assert seen == [True, False]  # nothing else may be searched unless the route says so

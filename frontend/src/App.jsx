@@ -13,6 +13,7 @@ import QrUnavailable from './components/QrUnavailable';
 
 // --- Hooks ---
 import useAudio, { takeSentences } from './hooks/useAudio';
+import { splitReply } from './replyPages';
 import useRecorder from './hooks/useRecorder';
 
 export default function App() {
@@ -394,6 +395,16 @@ export default function App() {
       const decoder = new TextDecoder();
       let aiText = '';
       let sentenceBuffer = '';
+      let heard = 0; // how much of the shown reply has gone to the voice
+      // The pages line is shown under the answer and never spoken (contracts/http.md).
+      const show = (done) => {
+        const { shown, source } = splitReply(aiText, done);
+        sentenceBuffer += shown.slice(heard);
+        heard = Math.max(heard, shown.length);
+        setMessages(prev => prev.map(msg => msg.id === aiMsgId
+          ? { ...msg, text: shown, pages: source?.pages, sourceProject: source?.project }
+          : msg));
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -410,14 +421,13 @@ export default function App() {
         }
 
         aiText += chunk;
-        sentenceBuffer += chunk;
+        show(false);
         // One sentence at a time, so the first is heard while the next is still being made.
         const { sentences, rest } = takeSentences(sentenceBuffer);
         sentences.forEach(say);
         sentenceBuffer = rest;
-        const display = aiText.split("SOURCES_METADATA:")[0];
-        setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: display } : msg));
       }
+      show(true);
       if (sentenceBuffer.trim()) say(sentenceBuffer);
 
     } catch (error) {

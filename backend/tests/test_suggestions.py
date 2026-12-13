@@ -8,13 +8,13 @@ NOTES = "1. Introduction\nX\n5. Methodology\nX\n13. Recommendations\nX"
 
 @pytest.fixture
 def project(monkeypatch):
+    from rag import agent
     from routes import chat
-    from services import answers
 
     state = {"active": True}
     monkeypatch.setattr(chat, "_dataset_exists", lambda f: f == PROJECT)
     monkeypatch.setattr(chat, "_is_qr_active", lambda f: state["active"])
-    monkeypatch.setattr(answers, "notes_for", lambda project, question: NOTES)
+    monkeypatch.setattr(agent, "text_of", lambda project: NOTES)
     return state
 
 

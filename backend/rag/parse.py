@@ -106,6 +106,11 @@ def _without_repeats(pages: list[list[str]]) -> list[list[str]]:
     return [[line for line in page if shape(line) not in repeated] for page in pages]
 
 
+def headings(lines: list[tuple[int, str]]) -> set[int]:
+    """Indexes of the (page, text) lines that look like headings."""
+    return _headings(lines)
+
+
 def _headings(lines: list[tuple[int, str]]) -> set[int]:
     """Indexes of lines that look like headings."""
     found = set()

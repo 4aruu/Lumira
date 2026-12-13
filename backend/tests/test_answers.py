@@ -3,15 +3,22 @@
 import pytest
 
 from services import answers
-from services.answers import Draft, proven
+from services.answers import Draft, Line, Notes, proven
 
-NOTES = """GUARD listens for gunshots with an INMP441 microphone and an ESP32. Accuracy is 94.5%.
+TEXT = """GUARD listens for gunshots with an INMP441 microphone and an ESP32. Accuracy is 94.5%.
 It fires at a score of 0.90. A setup costs 3,450 INR. Guided by Dr. Ann Roy. Range is approximately
 500 m. Licensing is free."""
 
 
-def _draft(reply, quote="listens for gunshots", kind="answer"):
-    return Draft(kind=kind, quote=quote, reply=reply)
+def _notes(text, project="A.pdf"):
+    return Notes([Line(project, page, line) for page, line in enumerate(text.splitlines(), 1)])
+
+
+NOTES = _notes(TEXT)
+
+
+def _draft(reply, lines=(1,), kind="answer"):
+    return Draft(kind=kind, lines=tuple(lines), reply=reply)
 
 
 @pytest.mark.parametrize(
@@ -60,24 +67,13 @@ def test_only_the_unproven_sentence_is_dropped():
     assert proven(_draft(reply), NOTES, "q") == "It listens for gunshots. A setup costs 3,450 INR."
 
 
-@pytest.mark.parametrize(
-    "quote", ["", "the battery lasts a year", "gun", "listens to birds all day"]
-)
-def test_an_answer_without_real_words_from_the_pdf_is_refused(quote):
-    assert proven(_draft("It listens for gunshots.", quote=quote), NOTES, "q") is None
+@pytest.mark.parametrize("lines", [(), (0,), (4,), (99,), (1, 99), (-1,)])
+def test_an_answer_must_cite_lines_that_exist(lines):
+    assert proven(_draft("It listens for gunshots.", lines=lines), NOTES, "q") is None
 
 
-def test_a_quote_may_differ_in_case_spacing_and_punctuation():
-    quote = "guard  LISTENS for\ngunshots, with an inmp441 microphone"
-    assert proven(_draft("It listens.", quote=quote), NOTES, "q") == "It listens."
-
-
-@pytest.mark.parametrize("gap", [" ... ", "...", "\u2026", "\n", "; "])
-def test_a_quote_may_skip_words(gap):
-    quote = f"listens for gunshots{gap}A setup costs 3,450 INR"
-    assert proven(_draft("It listens.", quote=quote), NOTES, "q") == "It listens."
-    invented = f"listens for gunshots{gap}the battery lasts a year"
-    assert proven(_draft("It listens.", quote=invented), NOTES, "q") is None
+def test_an_answer_may_cite_several_lines():
+    assert proven(_draft("It listens.", lines=(1, 3)), NOTES, "q") == "It listens."
 
 
 def test_correcting_a_visitor_may_repeat_their_mistake():
@@ -134,105 +130,63 @@ def test_only_an_answer_can_be_spoken(kind):
 # --- the notes ----------------------------------------------------------------------------
 
 
-@pytest.fixture
-def pdf(monkeypatch, tmp_path):
-    (tmp_path / "A.pdf").write_bytes(b"%PDF-")
-    monkeypatch.setattr(answers, "DATASET_DIR", tmp_path)
-    searched = []
-    monkeypatch.setattr(
-        answers, "_search", lambda project, question: searched.append(question) or "found by search"
-    )
-    return searched
+def _two_lines():
+    return Notes([Line("A.pdf", 1, "First line"), Line("A.pdf", 2, "second line")])
 
 
-def _lines(monkeypatch, text, seen=None):
-    def lines_of(project, path):
-        if seen is not None:
-            seen.append((project, path))
-        return [(1, text)] if text else []
-
-    monkeypatch.setattr(answers.store, "lines_of", lines_of)
-
-
-def test_a_pdf_that_fits_is_given_whole(pdf, monkeypatch):
-    seen = []
-    _lines(monkeypatch, "all of it", seen)
-    assert answers.notes_for("A.pdf", "q") == "all of it"
-    assert pdf == []
-    assert seen == [("A.pdf", answers.DATASET_DIR / "A.pdf")]  # the PDF, for before it's indexed
-
-
-def test_the_pdf_keeps_its_original_line_layout(pdf, monkeypatch):
+def test_the_notes_keep_the_pdfs_line_layout():
     # The answer model quotes the PDF more faithfully when lines end " \n" as pypdf gives
     # them; joined with a bare "\n" it paraphrases (specs/004-rag-agent verification.md, US1).
-    monkeypatch.setattr(
-        answers.store, "lines_of", lambda project, path: [(1, "First line"), (2, "second line")]
-    )
-    assert answers.notes_for("A.pdf", "q") == "First line \nsecond line"
+    assert _two_lines().text == "First line \nsecond line"
 
 
-def test_a_long_pdf_is_searched(pdf, monkeypatch):
-    _lines(monkeypatch, "x" * (answers.MAX_NOTES + 1))
-    assert answers.notes_for("A.pdf", "q") == "found by search"
-    assert pdf == ["q"]
+def test_the_model_sees_the_lines_numbered():
+    assert _two_lines().numbered == "L1 First line \nL2 second line"
 
 
-def test_an_unreadable_pdf_is_searched(pdf, monkeypatch):
-    _lines(monkeypatch, "")
-    assert answers.notes_for("A.pdf", "q") == "found by search"
+def test_cited_lines_give_their_words_and_pages():
+    notes = _two_lines()
+    assert notes.cited((2, 1)) == "First line \nsecond line"
+    assert notes.pages((2, 1, 2)) == ("A.pdf", [1, 2])
+    assert notes.exist((1, 2)) and not notes.exist((3,)) and not notes.exist(())
 
 
-def test_an_index_error_falls_back_to_search(pdf, monkeypatch, caplog):
-    def broken(project, path):
-        raise RuntimeError("database is locked")
-
-    monkeypatch.setattr(answers.store, "lines_of", broken)
-    assert answers.notes_for("A.pdf", "q") == "found by search"
-    assert "could not be read" in caplog.text
+def _lines(*texts, project="A.pdf"):
+    return Notes([Line(project, 1, text) for text in texts])
 
 
-def test_all_projects_chat_is_searched(pdf):
-    assert answers.notes_for(None, "q") == "found by search"
+def test_the_check_reads_cited_lines_with_their_neighbours():
+    notes = _lines(*(f"line {n}" for n in range(1, 11)))
+    assert notes.context((5,), around=1) == "line 4 \nline 5 \nline 6"
+    assert notes.context((1, 10), around=1) == "line 1 \nline 2 \n\nline 9 \nline 10"
 
 
-def test_a_project_name_cannot_leave_the_dataset_folder(pdf, monkeypatch):
-    seen = []
-    _lines(monkeypatch, "text", seen)
-    answers.notes_for("../../secret.pdf", "q")
-    assert seen == [("secret.pdf", answers.DATASET_DIR / "secret.pdf")]
+def test_the_check_reads_the_heading_a_cited_line_sits_under():
+    notes = _lines("Title", "13. Recommendations", *(f"Plan number {n} is long." for n in range(8)))
+    context = notes.context((10,), around=1)
+    assert context.startswith("13. Recommendations \n\n")
+    assert "Plan number 7" in context and "Plan number 3" not in context
 
 
-def test_search_reads_the_index(migrated_db, tmp_path):
-    from rag import index
-    from tests.pdf_maker import filler, make_pdf
-
-    path = make_pdf(
-        tmp_path / "Guard.pdf",
-        [["GUARD", "1. Power", "It runs on a solar panel.", *filler("power", 30)]],
-    )
-    index.index_pdf(path)
-    found = answers._search("Guard.pdf", "solar panel")
-    assert "solar panel" in found
-    assert "It runs on a solar panel. \n" in found  # the same line layout as a whole PDF
-    assert len(found) <= answers.MAX_NOTES
-    everywhere = answers._search(None, "solar panel")
-    assert "[Guard] " in everywhere
+def test_the_check_never_mixes_in_another_projects_lines():
+    notes = Notes([Line("A.pdf", 1, "a one"), Line("B.pdf", 1, "b one"), Line("B.pdf", 1, "b two")])
+    assert notes.context((2,), around=1) == "b one \nb two"
 
 
-def test_search_gives_passages_in_the_pdfs_order(migrated_db, tmp_path):
-    from rag import index
-    from tests.pdf_maker import filler, make_pdf
+def test_separate_passages_are_kept_apart():
+    notes = Notes([Line("A.pdf", 1, "one"), Line("A.pdf", 4, "four", starts_passage=True)])
+    assert notes.numbered == "L1 one \n\nL2 four"
 
-    path = make_pdf(
-        tmp_path / "Guard.pdf",
-        [
-            ["GUARD", "1. Radio", "It sends alerts over LoRaWAN.", *filler("radio", 20)],
-            ["2. Power", "It runs on a solar panel.", *filler("power", 20)],
-        ],
-    )
-    index.index_pdf(path)
-    found = answers._search("Guard.pdf", "solar panel or LoRaWAN radio")
-    assert found.index("LoRaWAN") < found.index("solar panel")
+
+def test_several_projects_are_labelled():
+    notes = Notes([Line("dir/A.pdf", 1, "one"), Line("B.pdf", 2, "two", starts_passage=True)])
+    assert notes.numbered == "[A] \nL1 one \n\n[B] \nL2 two"
+    assert notes.pages((2,)) == ("B.pdf", [2])
+
+
+def test_the_pages_belong_to_the_first_cited_project():
+    notes = Notes([Line("A.pdf", 1, "one"), Line("B.pdf", 2, "two"), Line("A.pdf", 3, "three")])
+    assert notes.pages((1, 2, 3)) == ("A.pdf", [1, 3])
 
 
 # --- asking the model ---------------------------------------------------------------------
@@ -251,9 +205,9 @@ def ollama_says(monkeypatch):
 def test_the_model_is_asked_with_the_whole_conversation(ollama_says):
     from services import answer_model
 
-    ollama_says.replies = ['{"quote": "a", "kind": "answer", "reply": "b"}']
+    ollama_says.replies = ['{"lines": [1], "kind": "answer", "reply": "b"}']
     turns = [("user", "hello?"), ("assistant", "It listens.")]
-    assert answers.write(NOTES, turns, "why?") == Draft("answer", "a", "b")
+    assert answers.write(NOTES, turns, "why?") == Draft("answer", (1,), "b")
 
     [request] = ollama_says.chat_requests
     assert request["model"] == answer_model.MODEL
@@ -262,15 +216,24 @@ def test_the_model_is_asked_with_the_whole_conversation(ollama_says):
     assert request["think"] is False
     roles = [message["role"] for message in request["messages"]]
     assert roles == ["system", "user", "assistant", "user"]
-    assert NOTES in request["messages"][0]["content"]
+    assert NOTES.numbered in request["messages"][0]["content"]
     assert request["messages"][-1]["content"] == "why?"
 
 
 @pytest.mark.parametrize(
-    "bad", ["not json", "{}", '{"quote": 1, "kind": "answer", "reply": "x"}', 500]
+    "bad",
+    [
+        "not json",
+        "{}",
+        '{"lines": "1", "kind": "answer", "reply": "x"}',
+        '{"lines": [1.5], "kind": "answer", "reply": "x"}',
+        '{"lines": [true], "kind": "answer", "reply": "x"}',
+        '{"lines": [1], "kind": "maybe", "reply": "x"}',
+        500,
+    ],
 )
 def test_a_muddled_model_gets_one_more_try(ollama_says, bad):
-    ollama_says.replies = [bad, '{"quote": "", "kind": "missing", "reply": ""}']
+    ollama_says.replies = [bad, '{"lines": [], "kind": "missing", "reply": ""}']
     assert answers.write(NOTES, [], "q").kind == "missing"
 
 
@@ -287,35 +250,41 @@ def test_a_model_that_stays_muddled_is_an_error(ollama_says, bad):
 @pytest.mark.parametrize(("verdict", "kept"), [("supported", True), ("unsupported", False)])
 def test_the_reply_is_checked_against_the_notes_again(ollama_says, verdict, kept):
     ollama_says.replies = [f'{{"evidence": "a", "doubt": "b", "verdict": "{verdict}"}}']
-    assert answers.holds_up(NOTES, [("user", "hi?")], "why?", "It listens.") is kept
+    assert answers.holds_up(TEXT, [("user", "hi?")], "why?", "It listens.") is kept
     [request] = ollama_says.chat_requests
     asked = request["messages"][-1]["content"]
     assert "hi?" in asked and "why?" in asked and "It listens." in asked
-    assert NOTES in request["messages"][0]["content"]
+    assert TEXT in request["messages"][0]["content"]
 
 
 def test_a_reply_with_no_evidence_does_not_hold_up(ollama_says):
     ollama_says.replies = ['{"evidence": "None.", "doubt": "none", "verdict": "supported"}']
-    assert answers.holds_up(NOTES, [], "why?", "It listens.") is False
+    assert answers.holds_up(TEXT, [], "why?", "It listens.") is False
 
 
 @pytest.mark.parametrize("bad", ["not json", "{}", 500])
 def test_a_check_that_breaks_never_lets_a_reply_through(ollama_says, bad):
     ollama_says.replies = [bad, bad]
-    assert answers.holds_up(NOTES, [], "why?", "It listens.") is False
+    assert answers.holds_up(TEXT, [], "why?", "It listens.") is False
 
 
-def test_a_refusal_with_a_real_quote_is_thought_over(ollama_says):
+def test_a_refusal_citing_real_lines_is_thought_over_once(ollama_says):
     ollama_says.replies = [
-        '{"quote": "approximately 500 m", "kind": "missing", "reply": ""}',
-        '{"quote": "approximately 500 m", "kind": "answer", "reply": "It reaches 500 m."}',
+        '{"lines": [3], "kind": "missing", "reply": ""}',
+        '{"lines": [3], "kind": "answer", "reply": "It reaches 500 m."}',
     ]
     assert answers.best_draft(NOTES, [], "how far?").reply == "It reaches 500 m."
-    assert "approximately 500 m" in ollama_says.chat_requests[1]["messages"][-1]["content"]
+    assert "500 m. Licensing is free." in ollama_says.chat_requests[1]["messages"][-1]["content"]
 
 
-@pytest.mark.parametrize("quote", ["", "the battery lasts a year"])
-def test_a_refusal_without_a_real_quote_stands(ollama_says, quote):
-    ollama_says.replies = [f'{{"quote": "{quote}", "kind": "missing", "reply": ""}}']
+def test_a_second_refusal_stands(ollama_says):
+    ollama_says.replies = ['{"lines": [3], "kind": "missing", "reply": ""}'] * 2
+    assert answers.best_draft(NOTES, [], "how far?").kind == "missing"
+    assert len(ollama_says.chat_requests) == 2
+
+
+@pytest.mark.parametrize("lines", ["[]", "[9]"])
+def test_a_refusal_without_real_lines_stands(ollama_says, lines):
+    ollama_says.replies = [f'{{"lines": {lines}, "kind": "missing", "reply": ""}}']
     assert answers.best_draft(NOTES, [], "how far?").kind == "missing"
     assert len(ollama_says.chat_requests) == 1

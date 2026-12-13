@@ -9,7 +9,8 @@ from fastapi.responses import Response, StreamingResponse
 from core.ratelimit import ip_limit, session_limit
 from core.security import optional_exhibitor
 from models.schemas import MAX_TEXT_LENGTH, ChatRequest, ProjectName
-from services import answers, personality, speech, transcription
+from rag import agent
+from services import personality, speech, transcription
 from services.speech_text import for_speech
 from bot import ask_lumira
 from routes.files import _is_qr_active
@@ -36,6 +37,18 @@ def _dataset_exists(filename: str) -> bool:
     if not filename:
         return True  # No filter = global chat, always allowed
     return os.path.isfile(os.path.join(_BASE_DIR, "Dataset", filename))
+
+
+def _may_answer_from(exhibitor: str | None):
+    """Which projects a question may be routed to (FR-010): ones that exist, and for a visitor
+    only those whose QR is active, the same rule as _check_access."""
+
+    def allowed(project: str) -> bool:
+        return bool(project) and _dataset_exists(project) and (
+            exhibitor is not None or _is_qr_active(project)
+        )
+
+    return allowed
 
 
 def _check_access(project: str, exhibitor: str | None) -> None:
@@ -101,7 +114,7 @@ def suggestions(
 ):
     """Questions to tap, all covered by the project's PDF."""
     _check_access(project, exhibitor)
-    topics = personality.topics_in(answers.notes_for(project, ""))
+    topics = personality.topics_in(agent.text_of(project))
     return {"questions": [topic.question for topic in topics]}
 
 
@@ -126,6 +139,11 @@ async def chat_endpoint(
         background_tasks.add_task(analytics.log_message, body.session_id, body.active_file, "user")
         background_tasks.add_task(analytics.log_message, body.session_id, body.active_file, "ai")
     return StreamingResponse(
-        ask_lumira(body.message, body.active_file, session_id=body.session_id),
+        ask_lumira(
+            body.message,
+            body.active_file,
+            session_id=body.session_id,
+            allowed=_may_answer_from(exhibitor),
+        ),
         media_type="text/plain"
     )

@@ -67,8 +67,9 @@ class Settings(StorageSettings):
     # Visitors who may wait for a free slot; anyone after them gets the busy line at once.
     rag_max_waiting: int = Field(default=8, ge=0, le=100)
     # The relevance gate: below this, Lumira redirects without asking the model.
-    # 0.0 lets everything through until the stress set calibrates it (task T030).
-    rag_relevance_min: float = Field(default=0.0, ge=0.0, le=1.0)
+    # Calibrated on the stress set (task T030): the lowest top score of a covered question
+    # with no keyword hit, 0.498, less a 0.05 margin (specs/004-rag-agent verification.md).
+    rag_relevance_min: float = Field(default=0.45, ge=0.0, le=1.0)
 
     @field_validator("exhibitor_emails", mode="before")
     @classmethod

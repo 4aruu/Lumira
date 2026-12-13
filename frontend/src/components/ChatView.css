@@ -1,8 +1,14 @@
-/* The visitor's screen. Two colors, like a printed exhibition poster: a lamp-yellow field and
-   the dark indigo from Lumira's logo. They swap while the microphone is on. */
+/* The visitor's screen, "Night": deep indigo with Lumira's lavender, one violet accent for what
+   can be pressed. Few words: the orb, one status word, questions to tap and icon buttons.
+   Motion is opt-in (prefers-reduced-motion: no-preference); without it everything still shows. */
 .lum {
-  --field: #ffc42e;
-  --ink: #1d1147;
+  --field: #120c2b;
+  --ink: #ece6ff;
+  --accent: #a68bff;
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--field));
+  --surface: color-mix(in srgb, var(--ink) 7%, var(--field));
+  --line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   position: fixed;
   inset: 0;
   z-index: 10;
@@ -10,102 +16,242 @@
   display: grid;
   grid-template: "top" auto "orb" auto "words" minmax(0, 1fr) "next" auto "foot" auto / minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--field);
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    var(--field);
   color: var(--ink);
   font-family: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: 17px;
   line-height: 1.4;
 }
-.lum[data-status="listening"] { --field: #1d1147; --ink: #ffc42e; }
-.lum ::selection { background: var(--ink); color: var(--field); }
-.lum :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.lum button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.lum-link { min-height: 48px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.lum ::selection { background: var(--accent); color: var(--field); }
+.lum :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:where(.lum) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lum svg { flex: none; }
+.lum-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.lum-top { grid-area: top; display: flex; align-items: center; gap: 22px; padding: 6px 20px 0; }
-.lum-name { margin: 0 auto 0 0; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+/* --- icon buttons, with their name as a tooltip on hover or keyboard focus --- */
+.lum-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  color: var(--ink);
+  transition: background-color 0.2s, color 0.2s;
+}
+.lum-icon:disabled { opacity: 0.4; cursor: default; }
+@media (hover: hover) { .lum-icon:not(:disabled):hover { background: var(--surface); } }
+.lum-icon[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% -4px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--field);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s, translate 0.15s var(--ease-out);
+  z-index: 1;
+}
+.lum-foot .lum-icon[data-tip]::after { top: auto; bottom: calc(100% + 6px); translate: -50% 4px; }
+@media (hover: hover) { .lum-icon:hover::after { opacity: 1; translate: -50% 0; } }
+.lum-icon:focus-visible::after { opacity: 1; translate: -50% 0; }
+
+/* --- top bar --- */
+.lum-top { grid-area: top; display: flex; align-items: center; gap: 4px; padding: 8px 12px 0 20px; }
+.lum-name { display: flex; align-items: center; gap: 10px; margin: 0 auto 0 0; min-width: 0; font-weight: 700; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.lum-mark { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
 
 /* --- the orb is the talk button --- */
-.lum-orb { grid-area: orb; display: grid; justify-items: center; align-content: center; }
+.lum-orb { grid-area: orb; display: grid; justify-items: center; align-content: center; gap: 14px; padding-top: 8px; }
 .lum-press {
   position: relative;
-  width: clamp(190px, 34dvh, 380px);
+  display: grid;
+  place-items: center;
+  width: clamp(170px, 30dvh, 340px);
   aspect-ratio: 1;
   border-radius: 50% !important;
+  color: var(--accent);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  transition: color 0.3s;
 }
-.lum-press:active .orb { transform: scale(0.97); }
-.orb { width: 100%; height: 100%; display: block; border-radius: 50%; overflow: hidden; }
+.lum-press > * { grid-area: 1 / 1; }
+/* A soft glow behind the orb, and a ring that turns while Lumira thinks. */
+.lum-press::before,
+.lum-press::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; }
+.lum-press::before {
+  inset: -14%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, transparent) 30%, transparent 68%);
+  opacity: 0.55;
+  transition: opacity 0.4s;
+}
+.lum-press::after {
+  inset: 2%;
+  background: conic-gradient(from 0deg, transparent 0 62%, var(--ink) 92%, transparent);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.lum[data-status="listening"] .lum-press { color: var(--ink); }
+.lum[data-status="listening"] .lum-press::before { opacity: 1; }
+.lum:is([data-status="hearing"], [data-status="thinking"]) .lum-press::after { opacity: 0.9; }
+.lum[data-status="speaking"] .lum-press::before { opacity: 0.85; }
+.orb { position: relative; width: 100%; height: 100%; display: block; border-radius: 50%; overflow: hidden; }
 .orb-eclipse { fill: var(--field); }
-.lum-press span {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  color: var(--field);
-  font-weight: 700;
-  font-size: clamp(19px, 2.6dvh, 28px);
-  line-height: 1.15;
-  pointer-events: none;
+.lum-glyph { position: relative; width: 26%; height: 26%; color: var(--field); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .lum-press { transition: color 0.3s, scale 0.2s var(--ease-out); }
+  .lum-press:active { scale: 0.97; }
+  .lum[data-status="idle"] .lum-press::before { animation: lum-breathe 4.5s ease-in-out infinite; }
+  .lum[data-status="listening"] .lum-press::before { animation: lum-breathe 1.4s ease-in-out infinite; }
+  .lum:is([data-status="hearing"], [data-status="thinking"]) .lum-press::after { animation: lum-turn 1.6s linear infinite; }
+  .lum-glyph { transition: opacity 0.25s, scale 0.25s var(--ease-out); }
+  @starting-style { .lum-glyph { opacity: 0; scale: 0.6; } }
 }
-.lum[data-status="listening"] .lum-press span { color: var(--ink); }
+@keyframes lum-breathe { 50% { scale: 1.08; opacity: 0.8; } }
+@keyframes lum-turn { to { rotate: 1turn; } }
 
-.lum-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; margin: 0; padding: 0 16px; list-style: none; font-size: 15px; min-height: 24px; }
-.lum-steps li { opacity: 0.68; }
-.lum-steps li[aria-current] { opacity: 1; font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
-.lum-notice { margin: 0; padding: 0 20px; max-width: 40ch; text-align: center; font-weight: 700; min-height: 24px; }
+/* --- one status word, or a short hint --- */
+.lum-state { display: grid; place-items: center; min-height: 36px; margin: 0; padding: 0 20px; text-align: center; }
+.lum-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 600;
+}
+.lum-chip svg { color: var(--accent); }
+.lum-hint { color: var(--muted); font-size: 15px; font-weight: 600; max-width: 40ch; }
+@media (prefers-reduced-motion: no-preference) {
+  .lum-chip, .lum-hint { transition: opacity 0.25s, translate 0.25s var(--ease-out); }
+  @starting-style { .lum-chip, .lum-hint { opacity: 0; translate: 0 6px; } }
+  .lum[data-status="thinking"] .lum-chip svg { animation: lum-twinkle 1.2s ease-in-out infinite; }
+}
+@keyframes lum-twinkle { 50% { opacity: 0.45; scale: 0.85; } }
 
 /* --- what's been said --- */
-.lum-words { grid-area: words; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 0; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 40%, transparent) transparent; }
-.lum-words h1 { margin: 0; font-size: clamp(38px, 11vw, 68px); line-height: 1; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.lum-words { grid-area: words; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.lum-words h1 { margin: 0; font-size: clamp(32px, 9vw, 60px); line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.lum-words h1 em { font-style: normal; color: var(--accent); }
 .lum-turn { padding-bottom: 24px; }
 .lum-turn:last-child { min-height: 100%; }
-.lum-asked { margin: 0 0 6px; }
-.lum-said { margin: 0; font-size: clamp(22px, 6vw, 25px); line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
-.lum-said .later { color: color-mix(in srgb, var(--ink) 58%, var(--field)); }
+.lum-asked { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--accent); color: var(--muted); }
+.lum-said { margin: 0; font-size: clamp(21px, 5.6vw, 24px); line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.lum-said .later { color: color-mix(in srgb, var(--ink) 45%, var(--field)); }
+.lum-said .now { color: var(--ink); }
+/* Where in the PDF the answer came from: shown, never spoken. */
+.lum-pages { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: var(--muted); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lum-turn { transition: opacity 0.35s; }
+@starting-style { .lum-turn { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lum-turn { transition: opacity 0.35s, translate 0.45s var(--ease-out); }
+  @starting-style { .lum-turn { translate: 0 12px; } }
+  .lum-said span { transition: color 0.3s; }
+}
 
-/* --- what to do next --- */
-.lum-next { grid-area: next; margin: 12px 0 0; padding: 0 20px; list-style: none; }
-.lum-next li { border-top: 2px solid var(--ink); }
-.lum-next button { width: 100%; min-height: 50px; padding: 10px 0; text-align: left; font-weight: 600; font-size: 18px; line-height: 1.25; }
-@media (hover: hover) { .lum-next button:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
-.lum-foot { grid-area: foot; display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 20px; padding: 4px 0 10px; border-top: 2px solid var(--ink); }
-.lum-foot form { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; }
-.lum-foot label { grid-column: 1 / -1; font-size: 15px; padding-top: 6px; }
-.lum-foot input { min-height: 50px; min-width: 0; padding: 0 12px; border: 2px solid var(--ink); border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 18px; }
-.lum-foot .lum-send { min-height: 50px; padding: 0 20px; background: var(--ink); color: var(--field); font-weight: 700; }
-.lum-foot form .lum-link { grid-column: 1 / -1; justify-self: start; }
+/* --- questions to tap --- */
+/* On a phone: one row to swipe, so the answer keeps the room. On a laptop they wrap. */
+.lum-next {
+  grid-area: next;
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 4px 20px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 20px;
+  scrollbar-width: none;
+}
+.lum-next::-webkit-scrollbar { display: none; }
+.lum-next li { flex: none; scroll-snap-align: start; }
+.lum-next button { white-space: nowrap; }
+.lum-next button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-align: left;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.25;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.lum-next button svg { color: var(--accent); }
+@media (hover: hover) { .lum-next button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--field)); } }
+.lum-next li { transition: opacity 0.3s; transition-delay: calc(var(--i, 0) * 60ms); }
+@starting-style { .lum-next li { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lum-next li { transition: opacity 0.3s, translate 0.4s var(--ease-out); transition-delay: calc(var(--i, 0) * 60ms); }
+  @starting-style { .lum-next li { translate: 0 10px; } }
+  .lum-next button:active { scale: 0.98; }
+}
+
+/* --- the bottom bar --- */
+.lum-foot { grid-area: foot; display: flex; justify-content: center; align-items: center; gap: 8px; margin: 12px 20px 0; padding: 8px 0 12px; border-top: 1px solid var(--line); }
+.lum-foot form { flex: 1; display: flex; align-items: center; gap: 6px; }
+.lum-foot input {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  transition: border-color 0.2s;
+}
+.lum-foot input::placeholder { color: var(--muted); }
+.lum-foot input:focus-visible { outline: none; border-color: var(--accent); }
+.lum-foot .lum-send { border-radius: 50%; background: var(--accent); color: var(--field); }
+@media (hover: hover) { .lum-foot .lum-send:not(:disabled):hover { background: var(--ink); } }
 
 @media (max-height: 700px) and (max-width: 899px) {
-  .lum-press { width: clamp(130px, 27dvh, 190px); }
-  .lum-press span { font-size: 17px; }
-  .lum-next li:nth-child(n + 3) { display: none; }
+  .lum-press { width: clamp(120px, 25dvh, 170px); }
 }
 
 /* --- laptop: the orb on the left, the words on the right --- */
 @media (min-width: 900px) {
   .lum { grid-template: "top top" auto "orb words" minmax(0, 1fr) "orb next" auto "orb foot" auto / minmax(0, 1fr) minmax(0, 1fr); font-size: 19px; }
-  .lum-top, .lum-words { padding-inline: 40px; }
-  .lum-press { width: min(72dvh, 44vw); }
-  .lum-press span { font-size: clamp(28px, 2.9vw, 48px); }
-  .lum-steps, .lum-notice { font-size: 20px; gap: 0 26px; min-height: 30px; }
-  .lum-words { padding-top: 6vh; }
-  .lum-words h1 { font-size: clamp(56px, 6.6vw, 112px); }
-  .lum-said { font-size: clamp(28px, 2.7vw, 42px); line-height: 1.24; }
-  .lum-next button { font-size: 22px; min-height: 60px; }
+  .lum-top { padding-inline: 40px 28px; }
+  .lum-words { padding: 6vh 40px 0; }
+  .lum-press { width: min(60dvh, 38vw); }
+  .lum-chip, .lum-hint, .lum-pages { font-size: 17px; }
+  .lum-icon { width: 52px; height: 52px; }
+  .lum-icon svg { width: 26px; height: 26px; }
+  .lum-words h1 { font-size: clamp(52px, 5.6vw, 96px); }
+  .lum-said { font-size: clamp(26px, 2.4vw, 38px); line-height: 1.28; }
   .lum-next, .lum-foot { margin-inline: 40px; padding-inline: 0; }
+  .lum-next { flex-wrap: wrap; overflow: visible; }
+  .lum-next button { font-size: 18px; min-height: 52px; white-space: normal; }
+  .lum-foot { justify-content: flex-start; padding-bottom: 22px; }
   .lum-bye svg { margin-left: 0; }
-  .lum-foot { padding-bottom: 22px; }
 }
 
 /* --- goodbye --- */
 .lum-bye { display: flex; flex-direction: column; justify-content: flex-end; padding: 32px 24px 56px; gap: 16px; }
-.lum-bye svg { width: min(60vw, 44dvh); margin: auto auto auto -24vw; }
+.lum-bye svg { width: min(60vw, 44dvh); margin: auto auto auto -24vw; color: var(--accent); }
 .lum-bye h1 { margin: 0; font-size: clamp(44px, 12vw, 104px); line-height: 0.98; font-weight: 700; letter-spacing: -0.025em; max-width: 12ch; }
-.lum-bye p { margin: 0; font-size: 20px; max-width: 34ch; }
-
-@media (prefers-reduced-motion: reduce) { .lum-press:active .orb { transform: none; } }
+.lum-bye p { margin: 0; font-size: 20px; max-width: 34ch; color: var(--muted); }

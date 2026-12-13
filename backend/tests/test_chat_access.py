@@ -14,8 +14,9 @@ def chat(monkeypatch):
     calls: list[tuple] = []
     state = {"qr_active": True}
 
-    def fake_ask(message, active_file, session_id=None):
+    def fake_ask(message, active_file, session_id=None, allowed=None):
         calls.append((message, active_file, session_id))
+        fake_ask.allowed = allowed
         return iter(["ok"])
 
     monkeypatch.setattr(chat_module, "ask_lumira", fake_ask)
@@ -93,3 +94,24 @@ def test_invalid_token_is_treated_as_visitor(client, chat, make_token):
     assert _post(client, EXISTING, headers=bad).status_code == 403
     state["qr_active"] = True
     assert _post(client, EXISTING, headers=bad).status_code == 200
+
+
+def test_a_visitor_may_be_routed_only_to_projects_with_an_active_qr(client, chat):
+    from routes import chat as chat_module
+
+    _, state = chat
+    assert _post(client, EXISTING).status_code == 200
+    allowed = chat_module.ask_lumira.allowed
+    assert allowed(EXISTING) and not allowed("Nope.pdf")
+    state["qr_active"] = False
+    assert not allowed(EXISTING)
+
+
+def test_an_exhibitor_may_be_routed_to_any_existing_project(client, chat, auth_headers):
+    from routes import chat as chat_module
+
+    _, state = chat
+    state["qr_active"] = False
+    assert _post(client, EXISTING, headers=auth_headers()).status_code == 200
+    allowed = chat_module.ask_lumira.allowed
+    assert allowed(EXISTING) and not allowed("Nope.pdf")

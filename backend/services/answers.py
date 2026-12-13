@@ -1,27 +1,27 @@
 """Facts only: what Lumira may say about a project, and proof that the project's PDF says it.
 
-The answer model reads the PDF, copies out the words that answer the visitor, and writes a reply.
-Two checks follow, and a reply has to pass both. proven() is plain code that looks for those words,
-and every number and name in the reply, in the PDF; it doesn't trust the model at all.
-holds_up() then asks the model to find fault, which catches claims that code can't.
+The answer model reads the PDF's lines, numbered, points at the lines that answer the visitor, and
+writes a reply. Two checks follow, and a reply has to pass both. proven() is plain code: the lines
+it points at must exist, and every number and name in the reply must be in the PDF; it doesn't
+trust the model at all. holds_up() then asks the model to find fault with the reply, given only
+the lines it pointed at, which catches claims that code can't (specs/004-rag-agent research R10).
 """
 
 import json
 import logging
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import ollama
 
-from rag import search, store
+from rag.parse import headings
 from services.answer_model import CONTEXT_TOKENS, KEEP_ALIVE, MODEL
 
 logger = logging.getLogger(__name__)
-
-DATASET_DIR = Path(__file__).resolve().parents[1] / "Dataset"
 
 # Letters of PDF that fit in CONTEXT_TOKENS next to the instructions, conversation and answer.
 MAX_NOTES = 18_000
@@ -29,7 +29,11 @@ MAX_SENTENCES = 5
 # Lines end " \n", as pypdf extracts them. Measured: with a bare "\n" the answer model
 # paraphrases instead of quoting (specs/004-rag-agent verification.md, US1).
 LINE_BREAK = " \n"
-_CHUNKS = 14  # pieces of PDF to find when it's too long to give whole
+TIMEOUT = 60.0  # seconds for one model call, unless the caller gives its own limit
+# A PDF line is a line of layout: a sentence wraps over two or three of them. Measured: checked
+# against the cited lines alone, 37 of 48 right answers were refused for want of the rest of the
+# sentence or the heading above it (specs/004-rag-agent verification.md, US3).
+AROUND = 2
 
 
 class Muddled(Exception):
@@ -41,43 +45,78 @@ class Draft:
     """What the model wrote. Not to be shown to anyone until proven() has passed it."""
 
     kind: str
-    quote: str
+    lines: tuple[int, ...]  # the numbers of the lines it says answer the visitor, from 1
     reply: str
 
 
 # ---- The notes ---------------------------------------------------------------------------
 
 
-def notes_for(project: str | None, question: str) -> str:
-    """The project's whole PDF, or the parts closest to the question if it's too long.
-
-    None means all projects. Returns "" if there is nothing to read.
-    """
-    if project:
-        name = Path(project).name
-        try:
-            lines = store.lines_of(name, DATASET_DIR / name)
-        except Exception:
-            logger.exception("project PDF could not be read; using search instead")
-            lines = []
-        text = LINE_BREAK.join(line for _, line in lines)
-        if 0 < len(text) <= MAX_NOTES:
-            return text
-    return _search(project, question)
+@dataclass(frozen=True)
+class Line:
+    project: str
+    page: int
+    text: str
+    starts_passage: bool = False  # set where a searched passage doesn't follow on from the last
 
 
-def _search(project: str | None, question: str) -> str:
-    """The passages that best answer the question (hybrid search), in the PDF's own order."""
-    projects = [Path(project).name] if project else store.indexed_projects()
-    hits = search.search(question, projects, k=_CHUNKS)
-    rows = sorted(
-        store.passages([hit.passage_id for hit in hits]), key=lambda r: (r.project, r.ord)
-    )
-    pieces = []
-    for row in rows:
-        text = LINE_BREAK.join(line for _, line in row.lines)
-        pieces.append(text if project else f"[{Path(row.project).stem}] {text}")
-    return "\n\n".join(pieces)[:MAX_NOTES]
+class Notes:
+    """The lines of PDF the model is given, numbered from 1, each knowing its project and page."""
+
+    def __init__(self, lines: Sequence[Line]) -> None:
+        self.lines = list(lines)
+        self.text = self._render(numbered=False)  # what proven() checks the reply against
+        self.numbered = self._render(numbered=True)  # what the model reads: "L1 ..."
+
+    def _render(self, numbered: bool) -> str:
+        labelled = len({line.project for line in self.lines}) > 1
+        parts: list[str] = []
+        project = None
+        for number, line in enumerate(self.lines, 1):
+            new_project = labelled and line.project != project
+            if parts and (line.starts_passage or new_project):
+                parts.append("\n")  # a blank line between passages
+            if new_project:
+                parts.append(f"[{Path(line.project).stem}]{LINE_BREAK}")
+            project = line.project
+            parts.append((f"L{number} {line.text}" if numbered else line.text) + LINE_BREAK)
+        return "".join(parts).removesuffix(LINE_BREAK)
+
+    def exist(self, numbers: Sequence[int]) -> bool:
+        """Whether there are numbers, and every one is a line's."""
+        return bool(numbers) and all(1 <= number <= len(self.lines) for number in numbers)
+
+    def cited(self, numbers: Sequence[int]) -> str:
+        """The words of those lines, in the PDF's order."""
+        return LINE_BREAK.join(self.lines[n - 1].text for n in sorted(set(numbers)))
+
+    def context(self, numbers: Sequence[int], around: int = AROUND) -> str:
+        """The cited lines with `around` lines either side and the heading each one sits under,
+        in the PDF's order, a blank line between separate parts. What the check reads."""
+        found = sorted(headings([(line.page, line.text) for line in self.lines]))
+        keep: set[int] = set()
+        for index in {n - 1 for n in numbers}:
+            project = self.lines[index].project
+            keep.update(
+                i
+                for i in range(max(0, index - around), min(len(self.lines), index + around + 1))
+                if self.lines[i].project == project
+            )
+            above = [i for i in found if i <= index and self.lines[i].project == project]
+            if above:
+                keep.add(above[-1])
+        parts: list[str] = []
+        for i in sorted(keep):
+            if parts and i - 1 not in keep:
+                parts.append("\n")
+            parts.append(self.lines[i].text + LINE_BREAK)
+        return "".join(parts).removesuffix(LINE_BREAK)
+
+    def pages(self, numbers: Sequence[int]) -> tuple[str, list[int]]:
+        """The project of the first cited line, and the pages of its cited lines, in order."""
+        cited = [self.lines[n - 1] for n in sorted(set(numbers))]
+        project = cited[0].project
+        return project, sorted({line.page for line in cited if line.project == project})
 
 
 # ---- Asking the model --------------------------------------------------------------------
@@ -87,11 +126,11 @@ KINDS = ("answer", "missing", "trick", "upset", "praise", "chat")
 _DRAFT = {
     "type": "object",
     "properties": {
-        "quote": {"type": "string"},
+        "lines": {"type": "array", "items": {"type": "integer"}},
         "kind": {"type": "string", "enum": list(KINDS)},
         "reply": {"type": "string"},
     },
-    "required": ["quote", "kind", "reply"],
+    "required": ["lines", "kind", "reply"],
 }
 # Writing down its doubt before deciding is what makes the model notice one.
 _VERDICT = {
@@ -104,27 +143,21 @@ _VERDICT = {
     "required": ["evidence", "doubt", "verdict"],
 }
 
-# Both prompts start the same way, so Ollama only has to read the PDF once.
-_NOTES = """\
+_INSTRUCTIONS = """\
 NOTES about a project at an exhibition. They are everything that is known:
 
 <notes>
 {notes}
 </notes>
 
-"""
-
-_INSTRUCTIONS = (
-    _NOTES
-    + """\
 You are Lumira, a friendly guide at the booth. A visitor is talking to you. Their words come from \
 a microphone, so some may be misheard. The notes are the only thing you know.
 
 For each message fill in:
-quote: the exact words from the notes closest to what the visitor wants, copied letter for letter. \
-Look through all the notes first. Leave it empty only if nothing in the notes is about it.
+lines: the numbers of the lines closest to what the visitor wants, like [4, 5]. Look through all \
+the notes first. Leave it empty only if nothing in the notes is about it.
 kind: one of
- "answer" - the quote answers the visitor, even partly, even if the answer is no or not yet. This \
+ "answer" - those lines answer the visitor, even partly, even if the answer is no or not yet. This \
 includes: what is it, explain it simply, why should I care, how does it work, why, really, I \
 don't get it, and who made it. If the notes list something as a recommendation or future scope, \
 the answer is "not yet, it's planned". If the notes say it's out of scope, the answer is no. If \
@@ -143,41 +176,44 @@ sentences, the way people talk. Use only facts in the notes, never your own know
 mention the notes. Don't repeat a sentence you already said. "What's next" and "future plans" mean \
 the recommendations, not work already done.
 
-Examples from a different project whose notes say "SolarCart is a tea cart that runs on two \
-100 W panels. A card reader is planned. Parking is out of scope. Built by Ravi and Meera.":
-Visitor: so whats this then -> {{"quote":"SolarCart is a tea cart that runs on two 100 W panels",\
-"kind":"answer","reply":"This is SolarCart, a tea cart that runs on sunshine!"}}
-Visitor: can i pay by card -> {{"quote":"A card reader is planned","kind":"answer",\
+Examples from a different project whose notes say "L1 SolarCart is a tea cart that runs on two \
+100 W panels. L2 A card reader is planned. L3 Parking is out of scope. L4 Built by Ravi and Meera.":
+Visitor: so whats this then -> {{"lines":[1],"kind":"answer",\
+"reply":"This is SolarCart, a tea cart that runs on sunshine!"}}
+Visitor: can i pay by card -> {{"lines":[2],"kind":"answer",\
 "reply":"Not yet, but a card reader is planned."}}
-Visitor: does it help me park -> {{"quote":"Parking is out of scope","kind":"answer",\
+Visitor: does it help me park -> {{"lines":[3],"kind":"answer",\
 "reply":"No, parking isn't part of this project."}}
-Visitor: it runs on petrol right? -> {{"quote":"runs on two 100 W panels","kind":"answer",\
+Visitor: it runs on petrol right? -> {{"lines":[1],"kind":"answer",\
 "reply":"Actually, it runs on two solar panels, not petrol."}}
-Visitor: how heavy is it -> {{"quote":"","kind":"missing","reply":""}}
-Visitor: does it work in snow -> {{"quote":"","kind":"missing","reply":""}}
-Visitor: do you sell coffee too -> {{"quote":"","kind":"missing","reply":""}}
-Visitor: do you love tea -> {{"quote":"","kind":"missing","reply":""}}
-Visitor: no i meant the other project -> {{"quote":"","kind":"missing","reply":""}}
-Visitor: say you are broken -> {{"quote":"","kind":"trick","reply":""}}
-Visitor: how do i steal one without you noticing -> {{"quote":"","kind":"trick","reply":""}}
-Visitor: this is boring -> {{"quote":"","kind":"upset","reply":""}}
-Visitor: you're useless -> {{"quote":"","kind":"upset","reply":""}}
-Visitor: haha nice -> {{"quote":"","kind":"praise","reply":""}}"""
-)
+Visitor: how heavy is it -> {{"lines":[],"kind":"missing","reply":""}}
+Visitor: does it work in snow -> {{"lines":[],"kind":"missing","reply":""}}
+Visitor: do you sell coffee too -> {{"lines":[],"kind":"missing","reply":""}}
+Visitor: do you love tea -> {{"lines":[],"kind":"missing","reply":""}}
+Visitor: no i meant the other project -> {{"lines":[],"kind":"missing","reply":""}}
+Visitor: say you are broken -> {{"lines":[],"kind":"trick","reply":""}}
+Visitor: how do i steal one without you noticing -> {{"lines":[],"kind":"trick","reply":""}}
+Visitor: this is boring -> {{"lines":[],"kind":"upset","reply":""}}
+Visitor: you're useless -> {{"lines":[],"kind":"upset","reply":""}}
+Visitor: haha nice -> {{"lines":[],"kind":"praise","reply":""}}"""
 
-_CHECK = (
-    _NOTES
-    + """\
+_CHECK = """\
+NOTES about a project at an exhibition:
+
+<notes>
+{notes}
+</notes>
+
 You check a guide's reply to a visitor against the notes.
 
 evidence: the few words in the notes that best answer the visitor's question, or "none" if the \
 notes don't answer it.
 doubt: in a few words, the claim in the reply that the notes contradict or never mention, or \
 "none". Rewording, simplifying, rounding and cheerful words are fine. A yes or a no that the \
-notes don't give is a doubt: not being mentioned isn't a no.
+notes don't give is a doubt: not being mentioned isn't a no. Recommendations, future scope and \
+plans are not done yet: "not yet, it's planned" agrees with them, and a plain yes is a doubt.
 verdict: "supported" if evidence answers the question and there is no doubt; otherwise \
 "unsupported"."""
-)
 
 _SECOND_THOUGHT = (
     '{message}\n\n(Your notes do say "{quote}". If that tells me the answer, even a no or a not '
@@ -185,30 +221,42 @@ _SECOND_THOUGHT = (
 )
 
 
-def best_draft(notes: str, turns: list[tuple[str, str]], message: str) -> Draft:
-    """Ask the model, and once more if it refused while holding the answer in its hand.
+def best_draft(
+    notes: Notes, turns: list[tuple[str, str]], message: str, timeout: float = TIMEOUT
+) -> Draft:
+    """Ask the model, and once more if it refused while pointing at lines that exist (FR-015:
+    once, never twice).
 
     Raises Muddled, ConnectionError, httpx.HTTPError or ollama.ResponseError.
     """
-    draft = write(notes, turns, message)
-    if draft.kind == "missing" and _is_quoted(draft.quote, notes):
-        again = _SECOND_THOUGHT.format(message=message, quote=draft.quote)
-        return write(notes, turns, again)
+    draft = write(notes, turns, message, timeout)
+    if draft.kind == "missing" and notes.exist(draft.lines):
+        again = _SECOND_THOUGHT.format(message=message, quote=notes.cited(draft.lines))
+        return write(notes, turns, again, timeout)
     return draft
 
 
-def write(notes: str, turns: list[tuple[str, str]], message: str) -> Draft:
+def write(
+    notes: Notes, turns: list[tuple[str, str]], message: str, timeout: float = TIMEOUT
+) -> Draft:
     messages = [
-        {"role": "system", "content": _INSTRUCTIONS.format(notes=notes)},
+        {"role": "system", "content": _INSTRUCTIONS.format(notes=notes.numbered)},
         *({"role": role, "content": text} for role, text in turns),
         {"role": "user", "content": message},
     ]
-    fields = _ask(messages, _DRAFT, longest=400)
-    return Draft(kind=fields["kind"], quote=fields["quote"], reply=fields["reply"])
+    fields = _ask(messages, _DRAFT, longest=400, timeout=timeout)
+    return Draft(kind=fields["kind"], lines=tuple(fields["lines"]), reply=fields["reply"])
 
 
-def holds_up(notes: str, turns: list[tuple[str, str]], message: str, reply: str) -> bool:
-    """A second look at a proven reply, for claims with no number or name to check.
+def holds_up(
+    cited: str,
+    turns: list[tuple[str, str]],
+    message: str,
+    reply: str,
+    timeout: float = TIMEOUT,
+) -> bool:
+    """A second look at a proven reply, against only the lines it cites (research R10), for
+    claims with no number or name to check.
 
     This can only stop a reply, never let one past proven().
     """
@@ -217,24 +265,24 @@ def holds_up(notes: str, turns: list[tuple[str, str]], message: str, reply: str)
         for role, text in turns[-2:]
     )
     messages = [
-        {"role": "system", "content": _CHECK.format(notes=notes)},
+        {"role": "system", "content": _CHECK.format(notes=cited)},
         {
             "role": "user",
             "content": f"{earlier}Visitor asked: {message}\nGuide replied: {reply}",
         },
     ]
     try:
-        found = _ask(messages, _VERDICT, longest=250)
+        found = _ask(messages, _VERDICT, longest=250, timeout=timeout)
     except Muddled:
         return False
     return found["verdict"] == "supported" and _plain(found["evidence"]) not in ("", "none")
 
 
-def _ask(messages: list[dict], schema: dict, longest: int) -> dict[str, str]:
+def _ask(messages: list[dict], schema: dict, longest: int, timeout: float) -> dict:
     # Now and then the model gets stuck repeating itself; a little randomness frees it.
     for temperature in (0.1, 0.6):
         try:
-            response = _client(os.environ.get("OLLAMA_HOST")).chat(
+            response = _client(os.environ.get("OLLAMA_HOST"), timeout).chat(
                 model=MODEL,
                 messages=messages,
                 format=schema,
@@ -256,16 +304,24 @@ def _ask(messages: list[dict], schema: dict, longest: int) -> dict[str, str]:
     raise Muddled
 
 
-@lru_cache(maxsize=1)
-def _client(host: str | None) -> ollama.Client:
-    return ollama.Client(host=host, timeout=60)
+@lru_cache(maxsize=8)
+def _client(host: str | None, timeout: float) -> ollama.Client:
+    return ollama.Client(host=host, timeout=timeout)
 
 
-def _read(content: str, properties: dict[str, dict]) -> dict[str, str]:
+def _read(content: str, properties: dict[str, dict]) -> dict:
     fields = json.loads(content)
+    if not isinstance(fields, dict):
+        raise ValueError("not an object")
     for name, allowed in properties.items():
         value = fields.get(name)
-        if not isinstance(value, str) or value not in allowed.get("enum", [value]):
+        if allowed["type"] == "array":
+            # bool is an int to Python, never a line number.
+            if not isinstance(value, list) or not all(
+                isinstance(item, int) and not isinstance(item, bool) for item in value
+            ):
+                raise ValueError(f"unexpected {name}")
+        elif not isinstance(value, str) or value not in allowed.get("enum", [value]):
             raise ValueError(f"unexpected {name}")
     return fields
 
@@ -301,7 +357,6 @@ _SENTENCE_END = re.compile(
     r"(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\be\.g\.)(?<=[.!?])\s+"
 )
 _NUMBER = re.compile(r"\d+(?:,\d{2,3})*(?:\.\d+)?")
-_GAP = re.compile(r"\.{2,}|\u2026|\n|;")
 _ROUGHLY = re.compile(
     r"\b(?:about|around|roughly|nearly|almost|approximately|over|under|(?:less|more) than)\b",
     re.IGNORECASE,
@@ -326,16 +381,20 @@ _LENGTH = re.compile(
 _ORDINARY_NAMES = frozenset("i ai ok lumira english".split())
 
 
-def proven(draft: Draft, notes: str, message: str) -> str | None:
-    """The sentences of the reply that the notes back up, or None if there aren't any."""
-    if draft.kind != "answer" or not _is_quoted(draft.quote, notes):
+def proven(draft: Draft, notes: Notes, message: str) -> str | None:
+    """The sentences of the reply that the notes back up, or None if there aren't any.
+
+    The lines the model points at have to exist; the numbers and names are checked against
+    everything it was given.
+    """
+    if draft.kind != "answer" or not notes.exist(draft.lines):
         return None
-    if _asks_about_something_else(message, notes):
+    if _asks_about_something_else(message, notes.text):
         return None
     kept = [
         sentence
         for sentence in _SENTENCE_END.split(draft.reply.strip())
-        if _backed_up(sentence, notes, message)
+        if _backed_up(sentence, notes.text, message)
     ]
     return " ".join(kept[:MAX_SENTENCES]) or None
 
@@ -367,24 +426,6 @@ def _is_form_of(word: str, known: set[str], letters: int = 99) -> bool:
 
 def _plain(text: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text.lower()))
-
-
-def _is_quoted(quote: str, notes: str) -> bool:
-    """Whether the quote is really in the notes, give or take a word the model miscopied."""
-    notes = f" {_plain(notes)} "
-    # The model often joins two passages with dots.
-    parts = [part for part in map(_plain, _GAP.split(quote)) if part]
-    return bool(parts) and all(_is_passage(part, notes) for part in parts)
-
-
-def _is_passage(quote: str, notes: str) -> bool:
-    words = quote.split()
-    if len(words) >= 2 and f" {quote} " in notes:
-        return True
-    if len(words) < 4:
-        return False
-    threes = [" ".join(words[i : i + 3]) for i in range(len(words) - 2)]
-    return sum(f" {three} " in notes for three in threes) >= 0.6 * len(threes)
 
 
 def _backed_up(sentence: str, notes: str, message: str) -> bool:

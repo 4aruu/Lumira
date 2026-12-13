@@ -1,15 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    ArrowLeft, ArrowUp, AudioLines, Ear, FileText, Keyboard, LogOut, MessageCircleQuestion, Mic,
+    RotateCcw, Sparkles, Square, Volume2, VolumeX, X,
+} from 'lucide-react';
 import Orb from './Orb';
 import { apiFetch } from '../api';
 import { takeSentences } from '../hooks/useAudio';
+import { pagesLabel } from '../replyPages';
 import './ChatView.css';
 
-const STEPS = [
-    ['listening', 'Listening'],
-    ['hearing', 'Understanding'],
-    ['thinking', 'Thinking'],
-    ['speaking', 'Speaking'],
-];
+// One word for what Lumira is doing; the orb shows the rest.
+const STATES = {
+    listening: [Ear, 'Listening'],
+    hearing: [AudioLines, 'Understanding'],
+    thinking: [Sparkles, 'Thinking'],
+    speaking: [Volume2, 'Speaking'],
+};
 const HOLD_MS = 450; // a shorter press is a tap, which keeps listening until the next one
 
 const isTyping = (target) => target.closest?.('button, input, textarea, select, a');
@@ -136,68 +142,98 @@ export default function ChatView({
         wordsRef.current?.querySelector('.now')?.scrollIntoView({ block: 'nearest' });
     }, [spoken]);
 
-    const label = {
-        idle: <>Hold or tap<br />to talk</>,
-        listening: tapped ? <>Tap<br />to send</> : <>Let go<br />to send</>,
-        speaking: <>Tap<br />to stop</>,
+    // Inside the orb: what pressing it does now.
+    const Glyph = { idle: Mic, listening: ArrowUp, speaking: Square }[status];
+    const hint = {
+        idle: notice || (turns.length === 0 ? 'Tap or hold to talk' : ''),
+        listening: tapped ? 'Tap to send' : 'Release to send',
     }[status];
+    const [StateIcon, stateWord] = STATES[status] ?? [];
 
     return (
         <main className="lum" data-status={status}>
             <header className="lum-top">
-                <p className="lum-name">{projectName}</p>
-                <button className="lum-link" onClick={() => onMute(!isMuted)}>{isMuted ? 'Sound is off' : 'Sound is on'}</button>
-                <button className="lum-link" onClick={isAdmin ? onBack : onLeave}>{isAdmin ? 'Back' : 'Leave'}</button>
+                <p className="lum-name"><span className="lum-mark" aria-hidden="true" />{projectName}</p>
+                <IconButton
+                    icon={isMuted ? VolumeX : Volume2}
+                    label={isMuted ? 'Turn sound on' : 'Turn sound off'}
+                    onClick={() => onMute(!isMuted)}
+                />
+                <IconButton icon={isAdmin ? ArrowLeft : LogOut} label={isAdmin ? 'Back' : 'Leave'} onClick={isAdmin ? onBack : onLeave} />
             </header>
 
             <section className="lum-orb">
                 <button className="lum-press" aria-label={status === 'idle' ? 'Talk to Lumira' : status === 'listening' ? 'Send' : 'Stop'} {...orbEvents}>
                     <Orb status={status} getLevel={getLevel} />
-                    <span>{label}</span>
+                    {Glyph && <Glyph key={status} className="lum-glyph" aria-hidden="true" strokeWidth={2.25} />}
                 </button>
-                {status === 'idle'
-                    ? <p className="lum-notice" role="status">{notice}</p>
-                    : (
-                        <ol className="lum-steps">
-                            {STEPS.map(([name, word]) => <li key={name} aria-current={name === status ? 'step' : undefined}>{word}</li>)}
-                        </ol>
-                    )}
+                <p className="lum-state" role="status">
+                    {StateIcon
+                        ? <span key={status} className="lum-chip"><StateIcon aria-hidden="true" size={18} />{stateWord}</span>
+                        : hint && <span key={hint} className="lum-hint">{hint}</span>}
+                </p>
             </section>
 
             <section className="lum-words" ref={wordsRef} aria-live="polite">
-                {turns.length === 0 && <h1>Ask me about {projectName}</h1>}
+                {turns.length === 0 && <h1>Ask me about <em>{projectName}</em></h1>}
                 {turns.map((turn) => (
                     <div className="lum-turn" key={turn.id}>
                         {turn.asked && <p className="lum-asked">{turn.asked}</p>}
                         {turn.answer && <Answer message={turn.answer} spoken={status === 'speaking' ? spoken : null} />}
+                        {turn.answer?.pages?.length > 0 && (
+                            <p className="lum-pages"><FileText aria-hidden="true" size={16} />{pagesLabel(turn.answer.pages)}</p>
+                        )}
                     </div>
                 ))}
             </section>
 
             {status === 'idle' && !isWriting && toTap.length > 0 && (
-                <ul className="lum-next">
-                    {toTap.map((question) => <li key={question}><button onClick={() => ask(question)}>{question}</button></li>)}
+                <ul className="lum-next" aria-label="Try asking">
+                    {toTap.map((question, i) => (
+                        <li key={question} style={{ '--i': i }}>
+                            <button onClick={() => ask(question)}>
+                                <MessageCircleQuestion aria-hidden="true" size={18} />
+                                {question}
+                            </button>
+                        </li>
+                    ))}
                 </ul>
             )}
 
             <footer className="lum-foot">
                 {isWriting ? (
                     <form onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-                        <label htmlFor="question">Your question</label>
-                        <input id="question" value={text} maxLength={1000} autoComplete="off" autoFocus onChange={(e) => setText(e.target.value)} />
-                        <button className="lum-send">Ask</button>
-                        <button type="button" className="lum-link" onClick={() => setIsWriting(false)}>Talk instead</button>
+                        <label htmlFor="question" className="lum-vh">Your question</label>
+                        <input
+                            id="question" value={text} maxLength={1000} autoComplete="off" autoFocus
+                            placeholder={`Ask about ${projectName}`}
+                            onChange={(e) => setText(e.target.value)}
+                        />
+                        <IconButton icon={ArrowUp} label="Ask" type="submit" className="lum-send" disabled={!text.trim()} />
+                        <IconButton icon={Mic} label="Talk instead" onClick={() => setIsWriting(false)} />
                     </form>
                 ) : status === 'listening' ? (
-                    <button className="lum-link" onClick={onCancelTalking}>Cancel</button>
+                    <IconButton icon={X} label="Cancel" onClick={onCancelTalking} />
                 ) : (
                     <>
-                        <button className="lum-link" onClick={() => { onStop(); setIsWriting(true); }}>Type instead</button>
-                        {status === 'idle' && lastTurn?.answer && !isMuted && <button className="lum-link" onClick={() => { onUnlockAudio(); onHearAgain(); }}>Hear it again</button>}
+                        <IconButton icon={Keyboard} label="Type a question" onClick={() => { onStop(); setIsWriting(true); }} />
+                        {status === 'idle' && lastTurn?.answer && !isMuted && (
+                            <IconButton icon={RotateCcw} label="Hear it again" onClick={() => { onUnlockAudio(); onHearAgain(); }} />
+                        )}
                     </>
                 )}
             </footer>
         </main>
+    );
+}
+
+/** A square icon button. Its name is read out by screen readers and shown as a tooltip. */
+function IconButton({ icon, label, className = '', type = 'button', ...rest }) {
+    const Icon = icon;
+    return (
+        <button type={type} className={`lum-icon ${className}`} aria-label={label} data-tip={label} {...rest}>
+            <Icon aria-hidden="true" size={22} strokeWidth={2} />
+        </button>
     );
 }
 

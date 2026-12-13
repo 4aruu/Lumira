@@ -6,6 +6,7 @@ question's answer pattern. Run it after any change to parsing or search, from th
 
     python search_test.py                  the Dataset folder
     python search_test.py --dataset DIR    another folder of PDFs
+    python search_test.py --gate           also: what each relevance threshold would stop (T030)
 
 It prints a report; it is not a test that fails (specs/004-rag-agent T021, T025).
 """
@@ -26,6 +27,7 @@ TOP = 8
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", type=Path, default=BACKEND / "Dataset")
+    parser.add_argument("--gate", action="store_true", help="compare relevance thresholds")
     args = parser.parse_args()
     if not args.dataset.is_dir():
         print(f"no such folder: {args.dataset}", file=sys.stderr)
@@ -37,14 +39,14 @@ def main() -> int:
         models = BACKEND / "data" / "models" / "fastembed"
         if models.is_dir():
             os.environ.setdefault("FASTEMBED_CACHE_PATH", str(models))
-        report = _run(args.dataset)
+        report = _run(args.dataset, args.gate)
         from db.engine import get_engine
 
         get_engine().dispose()  # Windows won't delete an open database
     return report
 
 
-def _run(dataset: Path) -> int:
+def _run(dataset: Path, gate: bool = False) -> int:
     from alembic import command
     from alembic.config import Config
 
@@ -98,6 +100,8 @@ def _run(dataset: Path) -> int:
                 best_uncovered.append((hits[0].keyword, hits[0].cosine))
 
     _summary(ranks, times, cross, best_covered, best_uncovered)
+    if gate:
+        _gate(best_covered, best_uncovered)
     return 0
 
 
@@ -142,6 +146,25 @@ def _summary(ranks, times, cross, best_covered, best_uncovered) -> None:
         f"  uncovered: {len(best_uncovered)}, {uncovered_keyword} with a keyword hit on top; "
         f"{stopped} would be redirected at a threshold of {lowest:.3f}"
     )
+
+
+def _gate(best_covered, best_uncovered) -> None:
+    """The gate passes a question when its top hit is a keyword hit or its cosine is at least
+    the threshold (rag.search.relevant), so only top hits without a keyword hit count here."""
+    covered = sorted(cosine for keyword, cosine in best_covered if not keyword)
+    uncovered = sorted(cosine for keyword, cosine in best_uncovered if not keyword)
+    highest = covered[0] if covered else 1.0
+    print("\nrelevance thresholds (top hits without a keyword hit)")
+    print(f"  covered: {len(covered)}, lowest cosine {highest:.3f} (no threshold above it)")
+    print(f"  uncovered: {len(uncovered)} of {len(best_uncovered)}")
+    candidates = sorted({round(t / 100, 2) for t in range(20, 60, 5)} | {highest})
+    for threshold in candidates:
+        lost = sum(cosine < threshold for cosine in covered)
+        stopped = sum(cosine < threshold for cosine in uncovered)
+        print(
+            f"  {threshold:.3f}: covered questions lost {lost}, "
+            f"uncovered redirected without the model {stopped} of {len(best_uncovered)}"
+        )
 
 
 if __name__ == "__main__":

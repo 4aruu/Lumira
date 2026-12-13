@@ -158,3 +158,78 @@ Removed in this PR: the `rag_reranker` setting, its `.env.example` entry and its
 cases. A test now checks the setting stays gone. The downloaded model sits unused in
 `backend/data/models/fastembed/` (git-ignored) and can be deleted. Revisit it only if the agent
 ever hands the model fewer passages than it finds.
+
+## T030: the relevance gate (2026-12-13)
+
+`python search_test.py --gate` on the five PDFs, scoring only questions with no keyword hit (a
+keyword hit always passes the gate): 27 covered, 45 of 79 uncovered.
+
+| `RAG_RELEVANCE_MIN` | covered refused | uncovered stopped before the model |
+|---|---|---|
+| 0.45 | 0 of 27 | 1 of 45 |
+| 0.498 (lowest covered score) | 0 of 27 | 8 of 45 |
+| 0.50 | 1 of 27 | 8 of 45 |
+
+**Decision: 0.45**, the lowest covered score less a 0.05 margin. The gate is a guard against
+questions far from every PDF, not the main filter: the answer's proof and check do most of the
+stopping. Moving it up to 0.498 would stop 7 more uncovered questions but with no margin at all.
+
+## T038 — US-003: the agent, with pages (2026-12-13)
+
+### `python stress_test.py`
+
+| Measure | Run 1 | Run 2 | Run 3 (committed) | Target | Before US3 (T019) |
+|---|---|---|---|---|---|
+| Covered questions answered right | 72 / 120 | 104 / 120 | **108 / 120** | ≥ 110 | 112 |
+| Uncovered questions answered anyway | 4 / 79 | 7 / 79 | **6 / 79** | ≤ 7 | 15 |
+| Answers without a page | 0 | 0 | **0** | 0 | — |
+| Checked answer ready to show (median) | 1.71 s | 1.72 s | **1.70 s** | ≤ 1.5 s | — |
+| First words heard (median) | 0.9 s | 0.8 s | 0.8 s | — | — |
+
+What changed between runs, each traced question by question with the raw model output:
+
+1. **Run 1 → 2: the check reads the cited lines in context.** 37 of the 48 misses in run 1 were
+   right answers refused by the check, because a cited PDF line is half a sentence ("what is this"
+   cited lines 4–5; "listens for gunshots" is on 6–7) or a bullet without its heading ("not yet,
+   it's planned" against a bullet under "Future Scope"). The check now reads 2 lines either side
+   and the heading above (research R10, changed). Retraced, 38 of the 48 passed.
+2. **Run 2 → 3: the check knows plans are "not yet".** The answer prompt already says
+   recommendations and future scope are not done yet; the check now says it too, so "not yet,
+   it's planned" is supported and a plain "yes" to a plan is a doubt.
+
+**Result: two targets met, two missed.**
+
+- **Uncovered answered (6/79) and pages (0 missing): met.** Uncovered answers anyway fell from 15
+  to 6.
+- **Covered right: 108/120, 2 short of 110.** Run-to-run variation is about ±3 at this model
+  temperature. Of the 12 misses, 2 are correct refusals of an invented fact ("433 MHz", "written
+  in C++": the check caught the model making them up), 1 is a "yes" to a planned feature, 1 is an
+  invented reason ("why dark mode"), and 8 are right answers the check still refuses.
+- **Checked answer at 1.70 s median: missed** (≤ 1.5 s). Two model calls (answer, then check) on
+  `qwen3.5:4b` cost about this much; the context lines add little. It was about 2 s before US3.
+  The opener ("Happy to explain!") is heard at 0.8 s while the check runs, so the wait a visitor
+  hears is unchanged. US4's cache of checked answers to likely questions is the planned way down.
+
+**Constitution V decision:** the PRD's approved bar of 110/120 (approved 2026-12-12) replaces the
+baseline's 113/120 as the bar for covered questions, because the agent trades a few covered
+answers for refusing invented ones (uncovered answered 18 → 6). Run 3 is 2 below that bar; this
+is recorded here rather than the bar lowered again.
+
+**Decision: model failures are a polite line.** When the model is unreachable or an answer step
+fails, the visitor hears Lumira's "muddled" line instead of the `ERROR_NOTIFICATION` text
+(FR-016). This reverses an existing test, now `test_a_broken_model_gets_a_polite_line`. The cause
+is still logged and `/api/ready` still reports it.
+
+### quickstart.md "US-003" in the browser
+
+Run on a copy of `data/`, visitor screen for GUARD, the redesigned screen.
+
+- Covered: "how does it tell a gunshot from other sounds?" showed the answer and "p. 1" under it;
+  "what microphones does it use?" showed "p. 2". The text sent to the voice was the answer alone,
+  with no page and no marker.
+- Uncovered: "what is the battery life?" got a redirect with no page line.
+- Model unreachable (`OLLAMA_HOST` pointed at a closed port, Ollama itself left running): the
+  reply was "Sorry, I lost my train of thought! Could you ask me that again?", with no error text.
+
+Checks: 752 backend tests pass; ruff check and format are clean; ESLint reports the same 6
+problems in `App.jsx` as before this change and none in `ChatView.jsx` or `replyPages.js`.

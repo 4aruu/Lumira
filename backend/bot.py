@@ -1,18 +1,21 @@
-"""One visitor message in, Lumira's reply out.
+"""One visitor message in, Lumira's reply out: the doorway to the agent.
 
-services/answers.py decides what may be said (facts only, from the project's PDF) and
-services/personality.py decides how it's said. This module holds each visitor's conversation.
+rag/agent.py decides what may be said (facts only, checked, with pages) and
+services/personality.py decides how it's said. This module holds each visitor's conversation,
+and ends a checked answer with its pages for the screen (contracts/http.md).
 """
 
+import json
 import logging
 from collections import OrderedDict, deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from threading import Lock
 
 import httpx
 
-from services import answers, personality
+from rag import agent
+from services import personality
 from services.personality import Host
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,12 @@ _TURNS = 6  # what the model sees of the conversation: the last three exchanges
 _MOODS = {"trick", "upset", "praise", "chat"}
 _NOT_COVERED = "Sorry, I can't answer that one."
 _SOMETHING_NEW = "Tell me something else about it that you haven't told me yet."
+PAGES = "SOURCES_METADATA:"  # the browser shows what follows as pages and never speaks it
+_STOPPED = {"muddled", "timeout"}  # the model let us down: nothing to remember
+
+
+def _nowhere_else(project: str) -> bool:
+    return False
 
 
 @dataclass
@@ -57,25 +66,34 @@ def _visitor(session_id: str | None, project: str | None) -> Visitor:
 
 
 def ask_lumira(
-    message: str, project: str | None = None, session_id: str | None = None
+    message: str,
+    project: str | None = None,
+    session_id: str | None = None,
+    allowed: Callable[[str], bool] | None = None,
 ) -> Iterator[str]:
+    """`allowed` says which other projects this caller may be answered from (FR-010); by
+    default, none."""
     visitor = _visitor(session_id, project)
     said = ""
     try:
-        for piece in _reply(message, project, visitor):
-            said += piece
+        for piece in _reply(message, project, visitor, allowed or _nowhere_else):
+            if not piece.startswith(f"\n{PAGES}"):
+                said += piece
             yield piece
         visitor.last_said = said
-    # The "ERROR_NOTIFICATION:" prefix makes the browser show a notice instead of chat text.
+    # Any failure is a polite line for the visitor (FR-016); the exhibitor has the log and
+    # /api/ready. Nothing is remembered from a reply that broke.
     except (ConnectionError, httpx.TransportError):
         logger.exception("answer model can't be reached")
-        yield "ERROR_NOTIFICATION: Cannot reach the AI model. Make sure Ollama is running."
+        yield visitor.host.say("muddled", [])
     except Exception:
         logger.exception("answer failed")
-        yield "ERROR_NOTIFICATION: Something went wrong. Please try again."
+        yield visitor.host.say("muddled", [])
 
 
-def _reply(message: str, project: str | None, visitor: Visitor) -> Iterator[str]:
+def _reply(
+    message: str, project: str | None, visitor: Visitor, allowed: Callable[[str], bool]
+) -> Iterator[str]:
     host = visitor.host
     offered = host.take_offer(message)
     if offered is None:
@@ -87,30 +105,31 @@ def _reply(message: str, project: str | None, visitor: Visitor) -> Iterator[str]
             return
 
     question = offered or (_SOMETHING_NEW if personality.wants_more(message) else message)
-    turns = list(visitor.turns)
-    notes = answers.notes_for(project, question)
-    topics = personality.topics_in(notes)
-    try:
-        draft = answers.best_draft(notes, turns, question)
-    except answers.Muddled:
+    drafted = agent.draft(question, project, list(visitor.turns), allowed)
+    topics = personality.topics_in(drafted.gathered_text)
+    if isinstance(drafted, agent.Refusal) and drafted.reason in _STOPPED:
         yield host.say("muddled", topics)
         return
 
-    answer = answers.proven(draft, notes, question)
-    opener = host.opener(answer) if answer else ""
+    opener = host.opener(drafted.text) if isinstance(drafted, agent.Proven) else ""
     if opener:
         yield f"{opener} "  # heard while the answer gets its second look
-    if answer and not answers.holds_up(notes, turns, question, answer):
-        answer = None
+    result = agent.confirm(drafted) if isinstance(drafted, agent.Proven) else drafted
 
     visitor.turns.append(("user", question))
-    visitor.turns.append(("assistant", answer or _NOT_COVERED))
-    if answer:
-        yield f"{answer} {host.closer(question, topics)}".strip()
-    elif opener:
+    if isinstance(result, agent.Reply):
+        visitor.turns.append(("assistant", result.text))
+        yield f"{result.text} {host.closer(question, topics)}".strip()
+        pages = {"project": result.project, "pages": result.pages}
+        yield f"\n{PAGES}{json.dumps(pages, separators=(',', ':'))}"
+        return
+    visitor.turns.append(("assistant", _NOT_COVERED))
+    if opener:
         yield host.say("second_thoughts", topics, question)
+    elif result.reason in _STOPPED:
+        yield host.say("muddled", topics)
     else:
-        mood = draft.kind if draft.kind in _MOODS else "redirect"
+        mood = result.reason if result.reason in _MOODS else "redirect"
         yield host.say(mood, topics, question)
 
 
@@ -120,5 +139,5 @@ def _small_talk(kind: str, project: str | None, visitor: Visitor) -> str:
     if kind == "repeat":
         kind = "nothing_to_repeat"
     # Every line may offer a topic, and the offer has to be one this project's PDF covers.
-    topics = personality.topics_in(answers.notes_for(project, "")) if project else []
+    topics = personality.topics_in(agent.text_of(project)) if project else []
     return visitor.host.say(kind, topics)

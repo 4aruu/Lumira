@@ -247,7 +247,7 @@ def test_rate_limit_invalid_rejected(monkeypatch, variable):
 RAG_DEFAULTS = {
     "rag_parallel": 4,
     "rag_max_waiting": 8,
-    "rag_relevance_min": 0.0,
+    "rag_relevance_min": 0.45,
 }
 
 

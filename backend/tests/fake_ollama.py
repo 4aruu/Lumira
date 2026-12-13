@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +15,7 @@ class FakeOllama:
         self.chat_requests: list[dict] = []
         # What /api/chat writes next, in order; a number is sent as an HTTP error instead.
         self.replies: list[str | int] = []
+        self.delay = 0.0  # seconds /api/chat waits before answering
         self.port = 0
 
 
@@ -37,6 +39,7 @@ def fake_ollama(models: list[str]) -> Iterator[FakeOllama]:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/chat":
                 state.chat_requests.append(body)
+                time.sleep(state.delay)
                 reply = state.replies.pop(0)
                 if isinstance(reply, int):
                     self._reply(reply, {"error": "prediction aborted"})
