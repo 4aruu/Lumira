@@ -41,11 +41,11 @@ const Dashboard = ({
     const selected = files.find((f) => f.name === selectedName);
     const totals = [
         { label: 'Visitors', value: analyticsData?.total_visitors ?? '—' },
-        { label: 'Messages', value: analyticsData?.total_messages ?? '—' },
+        { label: 'Questions asked', value: analyticsData?.total_questions ?? '—' },
         { label: 'Average visit', value: formatVisit(analyticsData?.avg_session_duration_sec) },
-        { label: 'Messages per visit', value: analyticsData?.avg_messages_per_session || '—' },
+        { label: 'Questions per visit', value: analyticsData?.avg_questions_per_session || '—' },
     ];
-    const peak = analyticsData?.peak_hours;
+    const peak = analyticsData?.peak_question_hours;
     const peakMax = hasPeak(peak) ? Math.max(...peak) : 0;
     const busiest = hasPeak(peak) ? peak.indexOf(peakMax) : -1;
 
@@ -138,11 +138,11 @@ const Dashboard = ({
                         </div>
                         {hasPeak(peak) ? (
                             <>
-                                <div className="dash-bars" role="img" aria-label={`Busiest at ${busiest}:00 UTC with ${peakMax} messages`}>
+                                <div className="dash-bars" role="img" aria-label={`Busiest at ${busiest}:00 UTC with ${peakMax} questions`}>
                                     {HOURS.map((hour) => (
                                         <span
                                             key={hour}
-                                            title={`${hour}:00 UTC — ${peak[hour] ?? 0} messages`}
+                                            title={`${hour}:00 UTC — ${peak[hour] ?? 0} questions`}
                                             style={{ height: `${Math.max(((peak[hour] ?? 0) / peakMax) * 100, 2)}%` }}
                                         />
                                     ))}
@@ -150,7 +150,7 @@ const Dashboard = ({
                                 <div className="dash-axis" aria-hidden="true"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
                             </>
                         ) : (
-                            <p className="dash-quiet">No messages yet. The chart fills in as visitors ask.</p>
+                            <p className="dash-quiet">No questions yet. The chart fills in as visitors ask.</p>
                         )}
                     </div>
                 </section>

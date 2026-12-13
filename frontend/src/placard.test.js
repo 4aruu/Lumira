@@ -22,9 +22,12 @@ describe('formatVisit', () => {
 })
 
 describe('visitsLine', () => {
-  it('missing', () => expect(visitsLine(undefined)).toBe('0 visits · 0 messages'))
-  it('singular', () => expect(visitsLine({ visitors: 1, messages: 1 })).toBe('1 visit · 1 message'))
-  it('plural', () => expect(visitsLine({ visitors: 3, messages: 7 })).toBe('3 visits · 7 messages'))
+  it('missing', () => expect(visitsLine(undefined)).toBe('0 visits · 0 questions'))
+  it('singular', () => expect(visitsLine({ visitors: 1, questions: 1 })).toBe('1 visit · 1 question'))
+  it('plural', () => expect(visitsLine({ visitors: 3, questions: 7 })).toBe('3 visits · 7 questions'))
+  // Each question is logged with its answer, so `messages` is twice the questions asked.
+  it('counts questions, not messages', () =>
+    expect(visitsLine({ visitors: 2, messages: 8, questions: 4 })).toBe('2 visits · 4 questions'))
 })
 
 describe('cleanCode', () => {
@@ -48,9 +51,7 @@ describe('hasPeak', () => {
   it('some visits', () => expect(hasPeak([0, 2])).toBe(true))
 })
 
-// Final review: the stats count a visitor's line and Lumira's reply as two messages each, so
-// "questions" would double the truth. And the global focus ring must not reshape the visitor
-// screen's pill-shaped controls.
+// Final review: the global focus ring must not reshape the visitor screen's pill-shaped controls.
 import { readFileSync } from 'node:fs'
 describe('placard.css focus ring', () => {
   it('draws an outline without changing the element shape', () => {

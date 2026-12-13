@@ -19,12 +19,15 @@ const SAMPLE_FILES = [
 const SAMPLE_ANALYTICS = {
     total_visitors: 148,
     total_messages: 412,
+    total_questions: 206,
     avg_session_duration_sec: 160,
     avg_messages_per_session: 2.8,
+    avg_questions_per_session: 1.4,
     peak_hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 9, 18, 26, 31, 22, 27, 35, 20, 12, 6, 2, 0, 0, 0],
+    peak_question_hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 9, 13, 16, 11, 14, 18, 10, 6, 3, 1, 0, 0, 0],
     projects: {
-        'GUARD.pdf': { visitors: 96, messages: 280 },
-        'Smart_Irrigation_System_for_Semi_Arid_Farms_dataset.pdf': { visitors: 1, messages: 1 },
+        'GUARD.pdf': { visitors: 96, messages: 280, questions: 140 },
+        'Smart_Irrigation_System_for_Semi_Arid_Farms_dataset.pdf': { visitors: 1, messages: 2, questions: 1 },
     },
 };
 

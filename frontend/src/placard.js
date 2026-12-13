@@ -35,8 +35,8 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export function visitsLine(stats) {
   const visitors = stats?.visitors ?? 0;
-  const messages = stats?.messages ?? 0;
-  return `${count(visitors, 'visit', 'visits')} · ${count(messages, 'message', 'messages')}`;
+  const questions = stats?.questions ?? 0;
+  return `${count(visitors, 'visit', 'visits')} · ${count(questions, 'question', 'questions')}`;
 }
 
 /** A sign-in code as typed, pasted or autofilled ("123 456", "123-456") becomes six digits. */
