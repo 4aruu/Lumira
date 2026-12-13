@@ -30,7 +30,12 @@ instead of boxes, nothing frosted and nothing drifting.
 
 - No backend changes, no new data. `/api/analytics` gives totals across all projects plus
   visits and questions per project (`projects[filename]`); both stay, nothing new is added
-  (no page counts, no per-day figures).
+  (no page counts, no per-day figures). *Amended after the final review:* one backend change
+  followed. Each chat logs two rows (the visitor's question and Lumira's answer), so the
+  `*messages*` figures were twice the questions asked. `/api/analytics` now also returns
+  `total_questions`, `avg_questions_per_session`, `peak_question_hours` and
+  `projects[filename].questions`, which count only the questions; the message fields stay
+  for older callers.
 - No new features and no removed ones: the dashboard does exactly what it does today.
 - The visitor screen (`ChatView`, `ChatView.css`) is not redesigned. It already is Night.
 - No light theme.
@@ -132,15 +137,16 @@ Below 760 px the left half becomes a heading block above the form. `WaterFlow` i
 - **Bar:** mark at left; "Log out" (secondary) at right.
 - **Head:** small-caps "Exhibitor desk"; serif "Your projects"; primary "Upload a project PDF"
   (the existing file input; PDF only).
-- **Totals strip,** framed, four cells with serif numbers: Visitors, Messages, Average
-  visit, Messages per visit (amended after the final review: the backend logs a visitor's
-  line and Lumira's reply as two messages, so "questions" would double the truth) (from `total_visitors`, `total_messages`,
-  `avg_session_duration_sec`, `avg_messages_per_session`; "—" when empty).
-- **Busiest hours (UTC) · all projects** under the strip: 24 thin bars from `peak_hours`
-  (the backend groups by UTC hour), hour labels, each bar with a title giving hour and count; hidden when all zero, as today. Buttons
+- **Totals strip,** framed, four cells with serif numbers: Visitors, Questions asked, Average
+  visit, Questions per visit (from `total_visitors`, `total_questions`,
+  `avg_session_duration_sec`, `avg_questions_per_session`; "—" when empty). These count
+  only the visitor's questions, not Lumira's answers (see Non-goals).
+- **Busiest hours (UTC) · all projects** under the strip: 24 thin bars from
+  `peak_question_hours` (questions, grouped by UTC hour), hour labels, each bar with a title
+  giving hour and number of questions; hidden when all zero, as today. Buttons
   "Refresh" and "Clear stats" (keeps today's confirmation).
 - **Projects list** (left on desktop): one row per file, serif project name, under it the file
-  name and "N visits · N messages" (from `projects[filename]`), and the QR status word with
+  name and "N visits · N questions" (from `projects[filename]`), and the QR status word with
   its colour dot: "QR on", "QR paused", "QR retired". The row also shows today's processing
   notes ("Getting ready to answer…", the "can't read this PDF" error) in the same place they
   appear now. The
