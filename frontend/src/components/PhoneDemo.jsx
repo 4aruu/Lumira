@@ -1,23 +1,23 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { Mic, MessageSquare, QrCode, Zap, Sparkles } from 'lucide-react';
+import { Mic, FileText, QrCode, ShieldCheck, Sparkles } from 'lucide-react';
+
+// The phone shows the real visitor screen (/?demo) drawn at a phone's width, then scaled to fit,
+// so it always matches what visitors see.
+const SCREEN = { width: 276, height: 616 };
+const PHONE_WIDTH = 390;
+const SCALE = SCREEN.width / PHONE_WIDTH;
 
 const PhoneDemo = () => {
     const sectionRef = useRef(null);
     const phoneRef = useRef(null);
-    const videoRef = useRef(null);
     const [isVisible, setIsVisible] = useState(false);
+    const [hasShown, setHasShown] = useState(false); // load the demo only once it's scrolled to
 
     useEffect(() => {
         const observer = new IntersectionObserver(
             ([entry]) => {
                 setIsVisible(entry.isIntersecting);
-                if (videoRef.current) {
-                    if (entry.isIntersecting) {
-                        videoRef.current.play().catch(() => { });
-                    } else {
-                        videoRef.current.pause();
-                    }
-                }
+                if (entry.isIntersecting) setHasShown(true);
             },
             { threshold: 0.25 }
         );
@@ -27,9 +27,9 @@ const PhoneDemo = () => {
 
     const features = [
         { icon: Mic, label: 'Voice Powered', desc: 'Ask questions naturally with voice', side: 'left', color: '168,85,247' },
-        { icon: MessageSquare, label: 'Real-time Chat', desc: 'Instant AI-powered answers', side: 'left', color: '139,92,246' },
+        { icon: ShieldCheck, label: 'Facts Only', desc: 'Answers only from the project\'s PDF', side: 'left', color: '139,92,246' },
         { icon: QrCode, label: 'QR Scan & Go', desc: 'Scan to connect instantly', side: 'right', color: '99,102,241' },
-        { icon: Zap, label: 'Lightning Fast', desc: 'Sub-second response times', side: 'right', color: '124,58,237' },
+        { icon: FileText, label: 'Shows Its Source', desc: 'Every answer names its page', side: 'right', color: '124,58,237' },
     ];
 
     return (
@@ -212,20 +212,21 @@ const PhoneDemo = () => {
                             background: '#000',
                             position: 'relative',
                         }}>
-                            <video
-                                ref={videoRef}
-                                src="/lumira final.mp4"
-                                muted
-                                loop
-                                autoPlay
-                                playsInline
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'cover',
-                                    borderRadius: '34px',
-                                }}
-                            />
+                            {hasShown && (
+                                <iframe
+                                    src="/?demo"
+                                    title="A visitor asking Lumira about the GUARD project"
+                                    tabIndex={-1}
+                                    style={{
+                                        width: `${PHONE_WIDTH}px`,
+                                        height: `${SCREEN.height / SCALE}px`,
+                                        border: 0,
+                                        transform: `scale(${SCALE})`,
+                                        transformOrigin: 'top left',
+                                        pointerEvents: 'none',
+                                    }}
+                                />
+                            )}
                             {/* Screen glare */}
                             <div style={{
                                 position: 'absolute',

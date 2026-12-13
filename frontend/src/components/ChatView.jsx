@@ -37,11 +37,11 @@ function exchanges(messages) {
 export default function ChatView({
     messages, status, notice, spoken, projectName, activeFile, isAdmin, isMuted,
     onAsk, onStartTalking, onSendTalking, onCancelTalking, onStop, onHearAgain,
-    onMute, onUnlockAudio, onBack, onLeave, getLevel,
+    onMute, onUnlockAudio, onBack, onLeave, getLevel, suggested,
 }) {
     const [isWriting, setIsWriting] = useState(false);
     const [text, setText] = useState('');
-    const [questions, setQuestions] = useState([]);
+    const [questions, setQuestions] = useState(suggested ?? []);
     const [tapped, setTapped] = useState(false); // listening was started by a tap, not a hold
     const press = useRef({ at: 0, from: 'idle', endedAt: 0 });
     const wordsRef = useRef(null);
@@ -51,14 +51,14 @@ export default function ChatView({
 
     // --- Questions to tap ---
     useEffect(() => {
-        if (!activeFile) return undefined;
+        if (!activeFile || suggested) return undefined; // the landing demo brings its own
         const controller = new AbortController();
         apiFetch(`/api/suggestions?project=${encodeURIComponent(activeFile)}`, { auth: isAdmin, signal: controller.signal })
             .then((res) => (res.ok ? res.json() : { questions: [] }))
             .then((data) => setQuestions(data.questions))
             .catch(() => { }); // talking works without them
         return () => controller.abort();
-    }, [activeFile, isAdmin]);
+    }, [activeFile, isAdmin, suggested]);
 
     const asked = useMemo(() => new Set(turns.map((turn) => turn.asked)), [turns]);
     const toTap = questions.filter((question) => !asked.has(question)).slice(0, 3);
