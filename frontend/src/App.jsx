@@ -16,6 +16,7 @@ import { splitReply } from './replyPages';
 import { projectTitle } from './placard';
 import * as msg from './messages';
 import Toasts from './components/Toasts';
+import { takeFile, uploadProblem, withPlaceholder } from './upload';
 
 // The server's own explanation of a failed request, when it has one worth showing.
 const serverDetail = (res) => res.json().then((body) => msg.sentence(body?.detail), () => undefined);
@@ -217,29 +218,27 @@ export default function App() {
   };
 
   const handleFileSelect = async (event) => {
-    const file = event.target.files[0];
+    const file = takeFile(event);  // also clears the picker, so the same file can be chosen again
     if (!file) return;
-    if (file.type !== 'application/pdf') return showToast(msg.onlyPdf());
+    // Every check runs before anything is deleted, so a file Lumira would refuse never costs
+    // the exhibitor the project it was meant to replace.
+    const problem = uploadProblem(file);
+    if (problem) return showToast(problem);
 
-    // Check for duplicates on the client side first
     if (files.some(f => f.name === file.name)) {
       if (!confirm(msg.confirmReplace(file.name))) return;
-      // Delete old file first
+      const action = `replace ${projectTitle(file.name)}`;
       try {
-        await apiFetch(`/api/files/${encodeURIComponent(file.name)}`, { auth: true, method: 'DELETE' });
-      } catch { /* proceed anyway, server will reject if still exists */ }
-    }
-
-    // Check file size client-side (50MB)
-    if (file.size > 50 * 1024 * 1024) {
-      return showToast(msg.tooLarge(file.name, (file.size / (1024 * 1024)).toFixed(1)));
+        const res = await apiFetch(`/api/files/${encodeURIComponent(file.name)}`, { auth: true, method: 'DELETE' });
+        if (!res.ok) return showToast(msg.failed(action, await serverDetail(res)));
+      } catch {
+        return showToast(msg.failed(action));
+      }
     }
 
     const formData = new FormData();
     formData.append("file", file);
-
-    const newFileEntry = { name: file.name, size: "Uploading…", status: "Uploading…" };
-    setFiles(prev => [newFileEntry, ...prev]);
+    setFiles(prev => withPlaceholder(prev, file.name));
 
     let detail;
     try {
@@ -254,7 +253,7 @@ export default function App() {
     } catch (error) {
       console.warn('upload failed', error);
       showToast(msg.failed(`upload ${projectTitle(file.name)}`, detail));
-      setFiles(prev => prev.filter(f => f.name !== file.name));
+      fetchUploadedFiles();  // show what the server really has, not a guess
     }
   };
 
@@ -521,12 +520,12 @@ export default function App() {
         setFiles(prev => prev.map(f =>
           f.name === filename ? { ...f, qr_active: false, qr_state: 'inactive' } : f
         ));
-        showToast(msg.qrRemade(filename), 'success');
+        showToast(msg.qrRestored(filename), 'success');
       } else {
-        showToast(msg.failed(`make a new QR for ${projectTitle(filename)}`, await serverDetail(res)));
+        showToast(msg.failed(`bring back the QR for ${projectTitle(filename)}`, await serverDetail(res)));
       }
     } catch {
-      showToast(msg.failed(`make a new QR for ${projectTitle(filename)}`));
+      showToast(msg.failed(`bring back the QR for ${projectTitle(filename)}`));
     }
   };
 

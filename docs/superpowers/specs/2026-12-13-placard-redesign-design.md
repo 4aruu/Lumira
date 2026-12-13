@@ -132,14 +132,15 @@ Below 760 px the left half becomes a heading block above the form. `WaterFlow` i
 - **Bar:** mark at left; "Log out" (secondary) at right.
 - **Head:** small-caps "Exhibitor desk"; serif "Your projects"; primary "Upload a project PDF"
   (the existing file input; PDF only).
-- **Totals strip,** framed, four cells with serif numbers: Visitors, Questions asked, Average
-  visit, Questions per visit (from `total_visitors`, `total_messages`,
+- **Totals strip,** framed, four cells with serif numbers: Visitors, Messages, Average
+  visit, Messages per visit (amended after the final review: the backend logs a visitor's
+  line and Lumira's reply as two messages, so "questions" would double the truth) (from `total_visitors`, `total_messages`,
   `avg_session_duration_sec`, `avg_messages_per_session`; "—" when empty).
-- **Busiest hours · all projects** under the strip: 24 thin bars from `peak_hours`, hour
-  labels, each bar with a title giving hour and count; hidden when all zero, as today. Buttons
+- **Busiest hours (UTC) · all projects** under the strip: 24 thin bars from `peak_hours`
+  (the backend groups by UTC hour), hour labels, each bar with a title giving hour and count; hidden when all zero, as today. Buttons
   "Refresh" and "Clear stats" (keeps today's confirmation).
 - **Projects list** (left on desktop): one row per file, serif project name, under it the file
-  name and "N visits · N questions" (from `projects[filename]`), and the QR status word with
+  name and "N visits · N messages" (from `projects[filename]`), and the QR status word with
   its colour dot: "QR on", "QR paused", "QR retired". The row also shows today's processing
   notes ("Getting ready to answer…", the "can't read this PDF" error) in the same place they
   appear now. The
@@ -156,8 +157,9 @@ Below 760 px the left half becomes a heading block above the form. `WaterFlow` i
     "Download QR card" saves the PNG, as today. See "Printed QR card" below.
   - "Try it as a visitor" = today's open chat (hidden when retired).
   - "Pause QR" / "Turn QR on" = today's active/inactive toggle.
-  - "Retire QR" = today's destroy (keeps its confirmation); when retired, "Make a new QR" =
-    today's regenerate.
+  - "Retire QR" = today's destroy (keeps its confirmation); when retired, "Bring the QR back" =
+    today's regenerate (amended after the final review: regenerate restores the same link, so
+    printed copies work again once it is on; nothing may call it "new" or "permanent").
   - "Delete project" in danger colour (keeps its confirmation).
   - The "Phones can't open this code" warning from `phonesCannotOpen` stays, restyled.
 - The first project is selected when the dashboard opens; selection is local UI state only.
@@ -189,8 +191,8 @@ on every stand, so it is built for paper and for reliable scanning, not for the 
 ### Wording of messages
 
 *Builder's call.* Every toast, confirmation and alert uses the new words and no emoji: "QR is
-on", "QR paused", "QR retired. Printed copies no longer open Lumira.", "New QR made. It is
-paused until you turn it on.", "Stats cleared.", "Uploaded {name}. Getting ready to answer."
+on", "QR paused", "QR retired. Printed copies no longer open Lumira.", "QR is back, paused.
+Printed copies work again once you turn it on.", "Stats cleared.", "Uploaded {name}. Getting ready to answer."
 (instead of "Lumira is learning from…"). Confirmations stay the browser's own `confirm()`
 dialogs (reliable and accessible) with reworded text that names the project and says what
 cannot be undone; the upload `alert()` becomes a toast. This means `App.jsx` changes message

@@ -32,7 +32,7 @@ html, body { background: var(--field); color: var(--ink); }
   line-height: 1.5;
 }
 .pc-app ::selection { background: var(--accent); color: var(--on-accent); }
-.pc-app :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.pc-app :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 :where(.pc-app) :is(h1, h2, h3, p) { margin: 0; }
 
 .pc-serif { font-family: var(--serif); font-weight: 500; letter-spacing: -0.01em; }

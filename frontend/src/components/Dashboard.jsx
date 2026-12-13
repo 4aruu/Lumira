@@ -41,9 +41,9 @@ const Dashboard = ({
     const selected = files.find((f) => f.name === selectedName);
     const totals = [
         { label: 'Visitors', value: analyticsData?.total_visitors ?? '—' },
-        { label: 'Questions asked', value: analyticsData?.total_messages ?? '—' },
+        { label: 'Messages', value: analyticsData?.total_messages ?? '—' },
         { label: 'Average visit', value: formatVisit(analyticsData?.avg_session_duration_sec) },
-        { label: 'Questions per visit', value: analyticsData?.avg_messages_per_session || '—' },
+        { label: 'Messages per visit', value: analyticsData?.avg_messages_per_session || '—' },
     ];
     const peak = analyticsData?.peak_hours;
     const peakMax = hasPeak(peak) ? Math.max(...peak) : 0;
@@ -118,7 +118,7 @@ const Dashboard = ({
                     </dl>
                     <div className="dash-peak">
                         <div className="dash-peak-head">
-                            <p className="pc-cap">Busiest hours · all projects</p>
+                            <p className="pc-cap">Busiest hours (UTC) · all projects</p>
                             <div className="dash-peak-actions">
                                 <button type="button" className="pc-btn pc-btn--small" onClick={onRefreshAnalytics}>
                                     <RefreshCw size={14} aria-hidden="true" /> Refresh
@@ -138,11 +138,11 @@ const Dashboard = ({
                         </div>
                         {hasPeak(peak) ? (
                             <>
-                                <div className="dash-bars" role="img" aria-label={`Busiest at ${busiest}:00 with ${peakMax} questions`}>
+                                <div className="dash-bars" role="img" aria-label={`Busiest at ${busiest}:00 UTC with ${peakMax} messages`}>
                                     {HOURS.map((hour) => (
                                         <span
                                             key={hour}
-                                            title={`${hour}:00 — ${peak[hour] ?? 0} questions`}
+                                            title={`${hour}:00 UTC — ${peak[hour] ?? 0} messages`}
                                             style={{ height: `${Math.max(((peak[hour] ?? 0) / peakMax) * 100, 2)}%` }}
                                         />
                                     ))}
@@ -150,7 +150,7 @@ const Dashboard = ({
                                 <div className="dash-axis" aria-hidden="true"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
                             </>
                         ) : (
-                            <p className="dash-quiet">No questions yet. The chart fills in as visitors ask.</p>
+                            <p className="dash-quiet">No messages yet. The chart fills in as visitors ask.</p>
                         )}
                     </div>
                 </section>
@@ -280,7 +280,7 @@ const DetailPanel = React.forwardRef(function DetailPanel(
             <div className="dash-actions">
                 {retired ? (
                     <button type="button" className="pc-btn pc-btn--primary pc-btn--small" onClick={() => onRegenerateQr && onRegenerateQr(file.name)}>
-                        Make a new QR
+                        Bring the QR back
                     </button>
                 ) : (
                     <>

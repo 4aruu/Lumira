@@ -8,7 +8,7 @@ describe('messages', () => {
     [msg.qrOn(f), 'QR for GUARD is on.'],
     [msg.qrPaused(f), 'QR for GUARD is paused.'],
     [msg.qrRetired(f), 'QR for GUARD retired. Printed copies no longer open Lumira.'],
-    [msg.qrRemade(f), 'New QR made for GUARD. It is paused until you turn it on.'],
+    [msg.qrRestored(f), 'QR for GUARD is back, paused. Printed copies work again once you turn it on.'],
     [msg.statsCleared(), 'Stats cleared.'],
     [msg.uploaded(f), 'Uploaded GUARD. Getting ready to answer.'],
     [msg.converted(f), 'Made GUARD from your file. Getting ready to answer.'],
@@ -16,7 +16,7 @@ describe('messages', () => {
     [msg.tooLarge(f, 72), 'GUARD is 72 MB. The limit is 50 MB.'],
     [msg.confirmDelete(f), 'Delete GUARD? Its QR codes stop working. This cannot be undone.'],
     [msg.confirmReplace(f), 'GUARD is already uploaded. Replace it with this file?'],
-    [msg.confirmRetire(f), 'Retire the QR for GUARD? Every printed copy stops opening Lumira. You can make a new QR afterwards; the project and its stats stay.'],
+    [msg.confirmRetire(f), 'Retire the QR for GUARD? Printed copies stop opening Lumira until you bring the QR back. The project and its stats stay.'],
     [msg.confirmClearStats(), 'Clear the visitor stats for every project? This cannot be undone.'],
     [msg.failed('delete GUARD'), 'Could not delete GUARD. Try again.'],
     [msg.failed('upload GUARD', 'The server is busy.'), 'Could not upload GUARD. The server is busy.'],
@@ -27,7 +27,7 @@ describe('messages', () => {
 
   it('never uses emoji', () => {
     const all = [
-      msg.qrOn(f), msg.qrPaused(f), msg.qrRetired(f), msg.qrRemade(f), msg.statsCleared(),
+      msg.qrOn(f), msg.qrPaused(f), msg.qrRetired(f), msg.qrRestored(f), msg.statsCleared(),
       msg.uploaded(f), msg.converted(f), msg.onlyPdf(), msg.tooLarge(f, 60), msg.confirmDelete(f),
       msg.confirmReplace(f), msg.confirmRetire(f), msg.confirmClearStats(), msg.failed('x', 'y'),
     ]

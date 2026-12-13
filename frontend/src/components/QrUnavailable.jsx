@@ -15,7 +15,7 @@ const QrUnavailable = ({ projectName, reason }) => {
                 <h1 className="pc-serif">{retired ? 'QR code expired' : 'Project unavailable'}</h1>
                 <p className="status-text">
                     {retired
-                        ? 'This QR code has been permanently retired by the exhibitor. It is no longer valid. This event has ended. Thank you for visiting.'
+                        ? 'This QR code has been retired by the exhibitor. It is no longer valid. This event has ended. Thank you for visiting.'
                         : 'This project is currently not active. The exhibitor has not yet enabled access. Please check back later or contact the exhibitor.'}
                 </p>
             </div>

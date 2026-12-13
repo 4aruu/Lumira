@@ -7,7 +7,7 @@ const t = projectTitle;
 export const qrOn = (f) => `QR for ${t(f)} is on.`;
 export const qrPaused = (f) => `QR for ${t(f)} is paused.`;
 export const qrRetired = (f) => `QR for ${t(f)} retired. Printed copies no longer open Lumira.`;
-export const qrRemade = (f) => `New QR made for ${t(f)}. It is paused until you turn it on.`;
+export const qrRestored = (f) => `QR for ${t(f)} is back, paused. Printed copies work again once you turn it on.`;
 export const statsCleared = () => 'Stats cleared.';
 export const uploaded = (f) => `Uploaded ${t(f)}. Getting ready to answer.`;
 export const converted = (f) => `Made ${t(f)} from your file. Getting ready to answer.`;
@@ -17,7 +17,7 @@ export const tooLarge = (f, mb) => `${t(f)} is ${mb} MB. The limit is 50 MB.`;
 export const confirmDelete = (f) => `Delete ${t(f)}? Its QR codes stop working. This cannot be undone.`;
 export const confirmReplace = (f) => `${t(f)} is already uploaded. Replace it with this file?`;
 export const confirmRetire = (f) =>
-    `Retire the QR for ${t(f)}? Every printed copy stops opening Lumira. You can make a new QR afterwards; the project and its stats stay.`;
+    `Retire the QR for ${t(f)}? Printed copies stop opening Lumira until you bring the QR back. The project and its stats stay.`;
 export const confirmClearStats = () => 'Clear the visitor stats for every project? This cannot be undone.';
 
 export const failed = (action, detail) => `Could not ${action}.${detail ? ` ${detail}` : ' Try again.'}`;

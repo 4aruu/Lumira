@@ -58,7 +58,7 @@ function DashboardPreview() {
                 toast(on ? msg.qrOn(name) : msg.qrPaused(name), 'success');
             }}
             onDestroyQr={(name) => { setState(name, 'destroyed'); toast(msg.qrRetired(name), 'success'); }}
-            onRegenerateQr={(name) => { setState(name, 'inactive'); toast(msg.qrRemade(name), 'success'); }}
+            onRegenerateQr={(name) => { setState(name, 'inactive'); toast(msg.qrRestored(name), 'success'); }}
             onLogout={say('log out')}
             onToast={toast}
         />
