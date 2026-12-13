@@ -4,6 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from limits import parse_many
 from pydantic import Field, SecretStr, field_validator
@@ -11,6 +12,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+TUNNEL_NAME_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
+_LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+HOST_PATTERN = re.compile(rf"{_LABEL}(\.{_LABEL})*(:\d{{1,5}})?")
 
 
 class StorageSettings(BaseSettings):
@@ -70,6 +74,40 @@ class Settings(StorageSettings):
     # Calibrated on the stress set (task T030): the lowest top score of a covered question
     # with no keyword hit, 0.498, less a 0.05 margin (specs/004-rag-agent verification.md).
     rag_relevance_min: float = Field(default=0.45, ge=0.0, le=1.0)
+
+    # --- Visitor address ---
+    # The https address phones reach Lumira at; every QR code points there. Unset, a QR uses
+    # the address the dashboard was opened at, which phones can't reach if that is localhost.
+    public_url: str | None = None
+    # A Cloudflare Tunnel that start.py runs alongside Lumira to carry PUBLIC_URL to this laptop.
+    tunnel_name: str | None = None
+
+    @field_validator("public_url", "tunnel_name", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("public_url")
+    @classmethod
+    def _check_public_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parts = urlsplit(value.lower())
+        host = parts.netloc
+        if parts.scheme != "https" or not host or not HOST_PATTERN.fullmatch(host):
+            raise ValueError("must be an https address such as https://lumira.example.com")
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            raise ValueError("must be just the address, with no path, query or #fragment")
+        return f"https://{host}"
+
+    @field_validator("tunnel_name")
+    @classmethod
+    def _check_tunnel_name(cls, value: str | None) -> str | None:
+        if value is not None and not TUNNEL_NAME_PATTERN.fullmatch(value):
+            raise ValueError("must be 1-64 letters, digits, '-' or '_', not starting with '-'")
+        return value
 
     @field_validator("exhibitor_emails", mode="before")
     @classmethod

@@ -294,3 +294,67 @@ def test_rag_values_read_from_environment(monkeypatch):
     settings = Settings(_env_file=None)
     assert (settings.rag_parallel, settings.rag_max_waiting) == (3, 0)
     assert settings.rag_relevance_min == 0.42
+
+
+def test_visitor_address_off_by_default(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)
+    assert settings.public_url is None
+    assert settings.tunnel_name is None
+
+
+def test_visitor_address_read_and_tidied(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", " https://Lumira.Example.com/ ")
+    monkeypatch.setenv("TUNNEL_NAME", "lumira-booth")
+    settings = Settings(_env_file=None)
+    assert settings.public_url == "https://lumira.example.com"
+    assert settings.tunnel_name == "lumira-booth"
+
+
+def test_blank_visitor_address_means_none(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", "")
+    monkeypatch.setenv("TUNNEL_NAME", " ")
+    settings = Settings(_env_file=None)
+    assert (settings.public_url, settings.tunnel_name) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://lumira.example.com",  # phones only allow the microphone over https
+        "lumira.example.com",
+        "https://",
+        "https://lumira.example.com/chat",
+        "https://lumira.example.com?project=x",
+        "https://lumira.example.com#top",
+        "https://user@lumira.example.com",
+        "https://lumira example.com",
+    ],
+)
+def test_public_url_must_be_an_https_address(monkeypatch, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "public_url" in str(exc.value)
+
+
+@pytest.mark.parametrize("value", ["two words", "../escape", "a/b", "x" * 65, "-starts-with-dash"])
+def test_tunnel_name_is_a_plain_name(monkeypatch, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("TUNNEL_NAME", value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "tunnel_name" in str(exc.value)

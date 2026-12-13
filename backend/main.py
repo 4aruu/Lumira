@@ -26,6 +26,7 @@ from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
+from routes.site import router as site_router
 from services import answer_model, speech, transcription
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(files_router)
     app.include_router(analytics_router)
     app.include_router(auth_router)
+    app.include_router(site_router)
 
     if FRONTEND_DIST.is_dir():
         logger.info("serving frontend build", extra={"fields": {"path": str(FRONTEND_DIST)}})
