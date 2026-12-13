@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { projectTitle, qrStatus, formatVisit, visitsLine, cleanCode } from './placard'
+import { projectTitle, qrStatus, formatVisit, visitsLine, cleanCode, pickSelected, hasPeak } from './placard'
 
 describe('projectTitle', () => {
   it('cleans a file name', () => expect(projectTitle('Smart_Irrigation-dataset.pdf')).toBe('Smart Irrigation'))
@@ -32,4 +32,18 @@ describe('cleanCode', () => {
   it('drops dashes', () => expect(cleanCode('123-456')).toBe('123456'))
   it('keeps six digits', () => expect(cleanCode('12345678')).toBe('123456'))
   it('drops letters', () => expect(cleanCode('ab')).toBe(''))
+})
+
+describe('pickSelected', () => {
+  it('nothing to pick', () => expect(pickSelected([], null)).toBe(null))
+  it('first by default', () => expect(pickSelected([{ name: 'a' }, { name: 'b' }], null)).toBe('a'))
+  it('keeps the choice', () => expect(pickSelected([{ name: 'a' }, { name: 'b' }], 'b')).toBe('b'))
+  it('moves on when the choice is gone', () => expect(pickSelected([{ name: 'a' }], 'gone')).toBe('a'))
+  it('nothing left after deleting the last', () => expect(pickSelected([], 'a')).toBe(null))
+})
+
+describe('hasPeak', () => {
+  it('no data', () => expect(hasPeak(undefined)).toBe(false))
+  it('all zero', () => expect(hasPeak(Array(24).fill(0))).toBe(false))
+  it('some visits', () => expect(hasPeak([0, 2])).toBe(true))
 })

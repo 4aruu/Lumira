@@ -43,3 +43,14 @@ export function visitsLine(stats) {
 export function cleanCode(value) {
   return (value || '').replace(/\D/g, '').slice(0, 6);
 }
+
+/** The project shown beside the list: the one chosen if it still exists, else the first, else none. */
+export function pickSelected(files, selected) {
+  if (files.some((file) => file.name === selected)) return selected;
+  return files[0]?.name ?? null;
+}
+
+/** Whether the busiest-hours chart has anything to show. */
+export function hasPeak(peakHours) {
+  return Array.isArray(peakHours) && peakHours.some((count) => count > 0);
+}

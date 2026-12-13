@@ -625,6 +625,7 @@ export default function App() {
           onDestroyQr={handleDestroyQr}
           onRegenerateQr={handleRegenerateQr}
           onLogout={handleLogout}
+          onToast={showToast}
         />
       )}
       {view === 'chat' && (
