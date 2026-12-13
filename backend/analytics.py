@@ -1,6 +1,10 @@
 """
 analytics.py — Lightweight SQLite-backed analytics for Lumira.
 Tracks visitor sessions, messages, and provides aggregate stats.
+
+Each chat logs two rows in `messages`: the visitor's question (role "user") and Lumira's
+answer (role "ai"). The `*questions*` figures count only the questions; the `*messages*`
+figures count both rows and are kept for older callers.
 """
 
 import sqlite3
@@ -88,6 +92,26 @@ def log_message(session_id: str | None, project: str, role: str):
 
 # ---------- ANALYTICS QUERIES ----------
 
+QUESTION_ROLE = "user"
+
+
+def _per_session(count: int, sessions: int) -> float:
+    return round(count / sessions, 1) if sessions > 0 else 0
+
+
+def _hours(conn: sqlite3.Connection, role: str | None = None) -> list[int]:
+    """Rows per UTC hour of the day (24 slots), of one role or of every role."""
+    hours = [0] * 24
+    rows = conn.execute("""
+        SELECT CAST(strftime('%H', timestamp) AS INTEGER) as hour, COUNT(*) as cnt
+        FROM messages
+        WHERE ? IS NULL OR role = ?
+        GROUP BY hour
+    """, (role, role)).fetchall()
+    for r in rows:
+        hours[r["hour"]] = r["cnt"]
+    return hours
+
 def get_project_analytics(project: str) -> dict:
     """Get analytics for a single project."""
     conn = _get_conn()
@@ -98,14 +122,14 @@ def get_project_analytics(project: str) -> dict:
     ).fetchone()
     total_visitors = row["cnt"] if row else 0
 
-    # Message counts
+    # Message and question counts
     row = conn.execute(
-        "SELECT COUNT(*) as cnt FROM messages WHERE project = ?", (project,)
+        "SELECT COUNT(*) as cnt, COALESCE(SUM(role = ?), 0) as questions"
+        " FROM messages WHERE project = ?",
+        (QUESTION_ROLE, project),
     ).fetchone()
-    total_messages = row["cnt"] if row else 0
-
-    # Avg messages per session
-    avg_messages = round(total_messages / total_visitors, 1) if total_visitors > 0 else 0
+    total_messages = row["cnt"]
+    total_questions = row["questions"]
 
     # Avg session duration (seconds)
     row = conn.execute("""
@@ -122,7 +146,9 @@ def get_project_analytics(project: str) -> dict:
         "project": project,
         "total_visitors": total_visitors,
         "total_messages": total_messages,
-        "avg_messages_per_session": avg_messages,
+        "avg_messages_per_session": _per_session(total_messages, total_visitors),
+        "total_questions": total_questions,
+        "avg_questions_per_session": _per_session(total_questions, total_visitors),
         "avg_session_duration_sec": avg_duration,
     }
 
@@ -138,9 +164,12 @@ def get_all_analytics(dataset_files: list[str] | None = None) -> dict:
 
     # Overall stats
     total_visitors = conn.execute("SELECT COUNT(*) as cnt FROM sessions").fetchone()["cnt"]
-    total_messages = conn.execute("SELECT COUNT(*) as cnt FROM messages").fetchone()["cnt"]
-
-    avg_messages = round(total_messages / total_visitors, 1) if total_visitors > 0 else 0
+    row = conn.execute(
+        "SELECT COUNT(*) as cnt, COALESCE(SUM(role = ?), 0) as questions FROM messages",
+        (QUESTION_ROLE,),
+    ).fetchone()
+    total_messages = row["cnt"]
+    total_questions = row["questions"]
 
     row = conn.execute("""
         SELECT AVG(
@@ -151,58 +180,31 @@ def get_all_analytics(dataset_files: list[str] | None = None) -> dict:
     """).fetchone()
     avg_duration = round(row["avg_dur"]) if row and row["avg_dur"] else 0
 
-    # Peak hours (24 slots)
-    peak_hours = [0] * 24
-    rows = conn.execute("""
-        SELECT CAST(strftime('%H', timestamp) AS INTEGER) as hour, COUNT(*) as cnt
-        FROM messages
-        GROUP BY hour
-        ORDER BY hour
-    """).fetchall()
-    for r in rows:
-        peak_hours[r["hour"]] = r["cnt"]
-
-    # Per-project breakdown
+    # Per-project breakdown: every project with sessions or messages, then every dataset
+    # file (even those with zero activity).
     projects = {}
-
-    # First, populate from sessions table (projects with activity)
-    proj_rows = conn.execute("""
-        SELECT project, COUNT(*) as visitors FROM sessions GROUP BY project
-    """).fetchall()
-    for pr in proj_rows:
-        p = pr["project"]
-        msg_row = conn.execute(
-            "SELECT COUNT(*) as cnt FROM messages WHERE project = ?", (p,)
-        ).fetchone()
-        projects[p] = {
-            "visitors": pr["visitors"],
-            "messages": msg_row["cnt"] if msg_row else 0,
-        }
-
-    # Also check messages table for projects that have messages but no sessions
-    msg_proj_rows = conn.execute("""
-        SELECT project, COUNT(*) as cnt FROM messages GROUP BY project
-    """).fetchall()
-    for mr in msg_proj_rows:
-        p = mr["project"]
-        if p not in projects:
-            projects[p] = {
-                "visitors": 0,
-                "messages": mr["cnt"],
-            }
-
-    # Include all dataset files (even those with zero activity)
-    if dataset_files:
-        for fname in dataset_files:
-            if fname not in projects:
-                projects[fname] = {"visitors": 0, "messages": 0}
+    for pr in conn.execute("SELECT project, COUNT(*) as visitors FROM sessions GROUP BY project"):
+        projects[pr["project"]] = {"visitors": pr["visitors"], "messages": 0, "questions": 0}
+    for mr in conn.execute(
+        "SELECT project, COUNT(*) as cnt, SUM(role = ?) as questions"
+        " FROM messages GROUP BY project",
+        (QUESTION_ROLE,),
+    ):
+        entry = projects.setdefault(mr["project"], {"visitors": 0})
+        entry["messages"] = mr["cnt"]
+        entry["questions"] = mr["questions"]
+    for fname in dataset_files or []:
+        projects.setdefault(fname, {"visitors": 0, "messages": 0, "questions": 0})
 
     return {
         "total_visitors": total_visitors,
         "total_messages": total_messages,
-        "avg_messages_per_session": avg_messages,
+        "avg_messages_per_session": _per_session(total_messages, total_visitors),
+        "total_questions": total_questions,
+        "avg_questions_per_session": _per_session(total_questions, total_visitors),
         "avg_session_duration_sec": avg_duration,
-        "peak_hours": peak_hours,
+        "peak_hours": _hours(conn),
+        "peak_question_hours": _hours(conn, QUESTION_ROLE),
         "projects": projects,
     }
 
