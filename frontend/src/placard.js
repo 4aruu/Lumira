@@ -38,3 +38,8 @@ export function visitsLine(stats) {
   const messages = stats?.messages ?? 0;
   return `${count(visitors, 'visit', 'visits')} · ${count(messages, 'question', 'questions')}`;
 }
+
+/** A sign-in code as typed, pasted or autofilled ("123 456", "123-456") becomes six digits. */
+export function cleanCode(value) {
+  return (value || '').replace(/\D/g, '').slice(0, 6);
+}

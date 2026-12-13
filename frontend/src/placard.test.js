@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { projectTitle, qrStatus, formatVisit, visitsLine } from './placard'
+import { projectTitle, qrStatus, formatVisit, visitsLine, cleanCode } from './placard'
 
 describe('projectTitle', () => {
   it('cleans a file name', () => expect(projectTitle('Smart_Irrigation-dataset.pdf')).toBe('Smart Irrigation'))
@@ -25,4 +25,11 @@ describe('visitsLine', () => {
   it('missing', () => expect(visitsLine(undefined)).toBe('0 visits · 0 questions'))
   it('singular', () => expect(visitsLine({ visitors: 1, messages: 1 })).toBe('1 visit · 1 question'))
   it('plural', () => expect(visitsLine({ visitors: 3, messages: 7 })).toBe('3 visits · 7 questions'))
+})
+
+describe('cleanCode', () => {
+  it('drops spaces', () => expect(cleanCode('123 456')).toBe('123456'))
+  it('drops dashes', () => expect(cleanCode('123-456')).toBe('123456'))
+  it('keeps six digits', () => expect(cleanCode('12345678')).toBe('123456'))
+  it('drops letters', () => expect(cleanCode('ab')).toBe(''))
 })
