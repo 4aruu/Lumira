@@ -3,7 +3,7 @@ import { FileUp, LogOut, RefreshCw } from 'lucide-react';
 import { phonesCannotOpen, visitorLink } from '../visitorLink';
 import { apiFetch } from '../api';
 import { formatVisit, hasPeak, pickSelected, projectTitle, qrStatus, visitsLine } from '../placard';
-import AnimatedQR from './AnimatedQR';
+import QrModal from './QrModal';
 import QrImage from './QrImage';
 import './Dashboard.css';
 
@@ -225,15 +225,13 @@ const Dashboard = ({
                 </div>
             </main>
 
-            {/* QR Code Modal */}
             {showQrFor && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90">
-                    <div className="relative bg-slate-900 p-10 rounded-3xl max-w-md w-full text-center">
-                        <button onClick={onCloseQr} className="absolute top-6 right-6 text-slate-400">Close</button>
-                        <h3 className="text-2xl font-bold text-white mt-6 break-words">{showQrFor}</h3>
-                        <AnimatedQR value={visitorLink(showQrFor, visitorUrl)} size={280} productName={showQrFor} />
-                    </div>
-                </div>
+                <QrModal
+                    name={showQrFor}
+                    link={visitorLink(showQrFor, visitorUrl)}
+                    unreachable={phonesCannotOpen(visitorUrl)}
+                    onClose={onCloseQr}
+                />
             )}
         </div>
     );
