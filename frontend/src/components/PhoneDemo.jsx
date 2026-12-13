@@ -68,6 +68,50 @@ const PhoneDemo = () => {
                     0%, 100% { transform: scale(1); opacity: 0.6; }
                     50% { transform: scale(1.4); opacity: 1; }
                 }
+
+                /* Phone first, then the cards: one column on phones,
+                   two under the phone on tablets, either side on desktops. */
+                .pd-layout {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr);
+                    grid-template-areas: "phone" "left" "right";
+                    justify-items: center;
+                    align-items: center;
+                    gap: 40px 32px;
+                    width: 100%;
+                    max-width: 1000px;
+                }
+                .pd-phone { grid-area: phone; }
+                .pd-left { grid-area: left; }
+                .pd-right { grid-area: right; }
+                .pd-features {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 28px;
+                    width: 100%;
+                    max-width: 320px;
+                }
+                .pd-callout { flex-direction: row; text-align: left; }
+                @media (min-width: 640px) {
+                    .pd-layout {
+                        grid-template-columns: repeat(2, minmax(0, 260px));
+                        grid-template-areas: "phone phone" "left right";
+                        justify-content: center;
+                        align-items: start;
+                    }
+                }
+                @media (min-width: 960px) {
+                    .pd-layout {
+                        grid-template-columns: minmax(0, 220px) auto minmax(0, 220px);
+                        grid-template-areas: "left phone right";
+                        align-items: center;
+                    }
+                    .pd-callout-right { flex-direction: row-reverse; text-align: right; }
+                }
+                /* Very narrow phones: shrink the mockup instead of clipping it. */
+                @media (max-width: 359px) {
+                    .pd-phone { zoom: 0.85; }
+                }
             `}</style>
 
             {/* Section heading */}
@@ -114,21 +158,9 @@ const PhoneDemo = () => {
             </div>
 
             {/* Phone + features layout */}
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '40px',
-                width: '100%',
-                maxWidth: '1000px',
-                flexWrap: 'wrap',
-            }}>
+            <div className="pd-layout">
                 {/* Left features */}
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '28px',
-                    flex: '0 1 220px',
+                <div className="pd-features pd-left" style={{
                     opacity: isVisible ? 1 : 0,
                     transform: isVisible ? 'translateX(0)' : 'translateX(-60px)',
                     transition: 'all 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.3s',
@@ -141,9 +173,9 @@ const PhoneDemo = () => {
                 {/* Phone mockup */}
                 <div
                     ref={phoneRef}
+                    className="pd-phone"
                     style={{
                         position: 'relative',
-                        flex: '0 0 auto',
                         opacity: isVisible ? 1 : 0,
                         transform: isVisible ? 'translateY(0) scale(1)' : 'translateY(60px) scale(0.92)',
                         transition: 'all 1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s',
@@ -282,11 +314,7 @@ const PhoneDemo = () => {
                 </div>
 
                 {/* Right features */}
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '28px',
-                    flex: '0 1 220px',
+                <div className="pd-features pd-right" style={{
                     opacity: isVisible ? 1 : 0,
                     transform: isVisible ? 'translateX(0)' : 'translateX(60px)',
                     transition: 'all 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.3s',
@@ -301,12 +329,10 @@ const PhoneDemo = () => {
 };
 
 const FeatureCallout = ({ icon: Icon, label, desc, color, delay, visible, alignRight }) => (
-    <div style={{
+    <div className={alignRight ? 'pd-callout pd-callout-right' : 'pd-callout'} style={{
         display: 'flex',
         alignItems: 'flex-start',
         gap: '14px',
-        flexDirection: alignRight ? 'row-reverse' : 'row',
-        textAlign: alignRight ? 'right' : 'left',
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(20px)',
         transition: `all 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${0.5 + delay}s`,
