@@ -3,6 +3,7 @@ import { FileUp, LogOut, RefreshCw } from 'lucide-react';
 import { phonesCannotOpen, visitorLink } from '../visitorLink';
 import { apiFetch } from '../api';
 import { formatVisit, hasPeak, pickSelected, projectTitle, qrStatus, visitsLine } from '../placard';
+import * as msg from '../messages';
 import QrModal from './QrModal';
 import QrImage from './QrImage';
 import './Dashboard.css';
@@ -62,11 +63,15 @@ const Dashboard = ({
             formData.append('file', file);
             const res = await apiFetch('/api/convert', { auth: true, method: 'POST', body: formData });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Conversion failed');
-            onToast(`Made ${projectTitle(data.dataset_filename)} from your file. Getting ready to answer.`, 'success');
+            if (!res.ok) {
+                onToast(msg.failed('convert the file', msg.sentence(data.detail)));
+                return;
+            }
+            onToast(msg.converted(data.dataset_filename), 'success');
             onConvertFile && onConvertFile();
         } catch (err) {
-            onToast(`Could not convert the file. ${err.message}`);
+            console.warn('conversion failed', err);
+            onToast(msg.failed('convert the file'));
         } finally {
             setConverting(false);
             e.target.value = '';
@@ -122,7 +127,7 @@ const Dashboard = ({
                                     type="button"
                                     className="pc-btn pc-btn--small pc-btn--danger"
                                     onClick={() => {
-                                        if (window.confirm('This will permanently wipe ALL visitor counts, messages, and session history. This cannot be undone.\n\nAre you sure?')) {
+                                        if (window.confirm(msg.confirmClearStats())) {
                                             onClearAnalytics && onClearAnalytics();
                                         }
                                     }}
@@ -288,7 +293,7 @@ const DetailPanel = React.forwardRef(function DetailPanel(
                             type="button"
                             className="pc-btn pc-btn--small"
                             onClick={() => {
-                                if (window.confirm(`PERMANENTLY destroy QR for "${file.name}"?\n\nThis will invalidate all printed/shared QR copies.\nYou can regenerate a NEW QR afterwards.\n\nThe dataset and analytics will NOT be deleted.`)) {
+                                if (window.confirm(msg.confirmRetire(file.name))) {
                                     onDestroyQr && onDestroyQr(file.name);
                                 }
                             }}

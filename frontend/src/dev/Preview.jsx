@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import Dashboard from '../components/Dashboard';
+import Toasts from '../components/Toasts';
+import * as msg from '../messages';
 
 // Development only (never in a production build): screens that normally need a login or a
 // scanned QR, filled with sample data, so they can be checked at every screen size.
@@ -29,8 +31,11 @@ function DashboardPreview() {
     const empty = new URLSearchParams(window.location.search).has('empty');
     const [files, setFiles] = useState(empty ? [] : SAMPLE_FILES);
     const [showQrFor, setShowQrFor] = useState(null);
+    const [toasts, setToasts] = useState([]);
+    const toast = (message, type = 'error') => setToasts((all) => [...all, { id: Date.now() + Math.random(), message, type }]);
     const setState = (name, qr_state) => setFiles((all) => all.map((f) => (f.name === name ? { ...f, qr_state } : f)));
     return (
+        <>
         <Dashboard
             files={files}
             analyticsData={empty ? null : SAMPLE_ANALYTICS}
@@ -41,15 +46,21 @@ function DashboardPreview() {
             onShowQr={setShowQrFor}
             showQrFor={showQrFor}
             onCloseQr={() => setShowQrFor(null)}
-            onRefreshAnalytics={say('refresh')}
-            onClearAnalytics={say('clear stats')}
+            onRefreshAnalytics={() => toast(msg.failed('refresh the stats', 'The preview has no server.'))}
+            onClearAnalytics={() => toast(msg.statsCleared(), 'success')}
             onConvertFile={say('converted')}
-            onToggleQr={(name) => setState(name, files.find((f) => f.name === name)?.qr_state === 'active' ? 'inactive' : 'active')}
-            onDestroyQr={(name) => setState(name, 'destroyed')}
-            onRegenerateQr={(name) => setState(name, 'inactive')}
+            onToggleQr={(name) => {
+                const on = files.find((f) => f.name === name)?.qr_state !== 'active';
+                setState(name, on ? 'active' : 'inactive');
+                toast(on ? msg.qrOn(name) : msg.qrPaused(name), 'success');
+            }}
+            onDestroyQr={(name) => { setState(name, 'destroyed'); toast(msg.qrRetired(name), 'success'); }}
+            onRegenerateQr={(name) => { setState(name, 'inactive'); toast(msg.qrRemade(name), 'success'); }}
             onLogout={say('log out')}
-            onToast={say('toast')}
+            onToast={toast}
         />
+        <Toasts toasts={toasts} onDismiss={(id) => setToasts((all) => all.filter((t) => t.id !== id))} />
+        </>
     );
 }
 
