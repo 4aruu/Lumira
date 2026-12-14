@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch, clearToken, newSessionId, onAuthExpired } from './api';
 
 // --- Components ---
-import MouseGlow from './components/MouseGlow';
 import LandingPage from './components/LandingPage';
 import ExhibitorLogin from './components/ExhibitorLogin';
 import Dashboard from './components/Dashboard';
@@ -14,6 +13,13 @@ import QrUnavailable from './components/QrUnavailable';
 // --- Hooks ---
 import useAudio, { takeSentences } from './hooks/useAudio';
 import { splitReply } from './replyPages';
+import { projectTitle } from './placard';
+import * as msg from './messages';
+import Toasts from './components/Toasts';
+import { takeFile, uploadProblem, withPlaceholder } from './upload';
+
+// The server's own explanation of a failed request, when it has one worth showing.
+const serverDetail = (res) => res.json().then((body) => msg.sentence(body?.detail), () => undefined);
 import useRecorder from './hooks/useRecorder';
 
 export default function App() {
@@ -40,6 +46,7 @@ export default function App() {
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 5000);
   }, []);
+  const dismissToast = useCallback((id) => setToasts(prev => prev.filter(t => t.id !== id)), []);
 
   // --- Analytics State ---
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -129,15 +136,6 @@ export default function App() {
 
   // --- Helpers ---
   /** The project's name, from its file: "GUARDdataset.pdf" is GUARD */
-  const cleanProductName = (filename) => {
-    const name = (filename || '')
-      .replace(/\.pdf$/i, '')
-      .replace(/[_-]+/g, ' ')
-      .replace(/\s*data\s?set$/i, '')
-      .trim();
-    return name || 'this project';
-  };
-
   // --- QR Scan Detection (with validation) ---
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -203,60 +201,59 @@ export default function App() {
   }, [stillBuilding, files]);
 
   const handleDeleteFile = async (filename) => {
-    if (!confirm(`Delete "${filename}"? This will invalidate any QR codes for this dataset.`)) return;
+    if (!confirm(msg.confirmDelete(filename))) return;
+    const action = `delete ${projectTitle(filename)}`;
     try {
       const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}`, { auth: true, method: 'DELETE' });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Unknown error' }));
-        alert(`Failed to delete: ${err.detail || res.statusText}`);
+        showToast(msg.failed(action, await serverDetail(res)));
         return;
       }
       // Only remove from UI after backend confirms
       setFiles(prev => prev.filter(f => f.name !== filename));
-    } catch (error) {
-      alert('Network error. Could not delete file.');
+    } catch {
+      showToast(msg.failed(action));
       fetchUploadedFiles();
     }
   };
 
   const handleFileSelect = async (event) => {
-    const file = event.target.files[0];
+    const file = takeFile(event);  // also clears the picker, so the same file can be chosen again
     if (!file) return;
-    if (file.type !== 'application/pdf') return alert("Only PDF files are allowed.");
+    // Every check runs before anything is deleted, so a file Lumira would refuse never costs
+    // the exhibitor the project it was meant to replace.
+    const problem = uploadProblem(file);
+    if (problem) return showToast(problem);
 
-    // Check for duplicates on the client side first
     if (files.some(f => f.name === file.name)) {
-      if (!confirm(`"${file.name}" already exists. Do you want to delete the old one and re-upload?`)) return;
-      // Delete old file first
+      if (!confirm(msg.confirmReplace(file.name))) return;
+      const action = `replace ${projectTitle(file.name)}`;
       try {
-        await apiFetch(`/api/files/${encodeURIComponent(file.name)}`, { auth: true, method: 'DELETE' });
-      } catch { /* proceed anyway, server will reject if still exists */ }
-    }
-
-    // Check file size client-side (50MB)
-    if (file.size > 50 * 1024 * 1024) {
-      return alert(`File too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum is 50 MB.`);
+        const res = await apiFetch(`/api/files/${encodeURIComponent(file.name)}`, { auth: true, method: 'DELETE' });
+        if (!res.ok) return showToast(msg.failed(action, await serverDetail(res)));
+      } catch {
+        return showToast(msg.failed(action));
+      }
     }
 
     const formData = new FormData();
     formData.append("file", file);
+    setFiles(prev => withPlaceholder(prev, file.name));
 
-    const newFileEntry = { name: file.name, size: "Uploading...", status: "INIT_HANDSHAKE..." };
-    setFiles(prev => [newFileEntry, ...prev]);
-
+    let detail;
     try {
-      setTimeout(() => setFiles(prev => prev.map(f => f.name === file.name ? { ...f, status: "ENCRYPTING..." } : f)), 800);
       const response = await apiFetch('/api/upload', { auth: true, method: 'POST', body: formData });
       if (!response.ok) {
-        const err = await response.json().catch(() => ({ detail: 'Upload failed' }));
-        throw new Error(err.detail || `Upload failed (${response.status})`);
+        detail = await serverDetail(response);
+        throw new Error(`upload failed with status ${response.status}`);
       }
       setFiles(prev => prev.map(f => f.name === file.name ? { ...f, status: "Active" } : f));
       fetchUploadedFiles();
-      alert(`Success! Lumira is learning from "${file.name}".`);
+      showToast(msg.uploaded(file.name), 'success');
     } catch (error) {
-      alert(error.message || "Upload failed.");
-      setFiles(prev => prev.filter(f => f.name !== file.name));
+      console.warn('upload failed', error);
+      showToast(msg.failed(`upload ${projectTitle(file.name)}`, detail));
+      fetchUploadedFiles();  // show what the server really has, not a guess
     }
   };
 
@@ -474,12 +471,12 @@ export default function App() {
       if (res.ok) {
         const fresh = await res.json();
         setAnalyticsData(fresh);
-        showToast('Analytics cleared — slate is clean.', 'success');
+        showToast(msg.statsCleared(), 'success');
       } else {
-        showToast('Could not clear analytics. Try again.');
+        showToast(msg.failed('clear the stats', await serverDetail(res)));
       }
     } catch {
-      showToast('Network error while clearing analytics.');
+      showToast(msg.failed('clear the stats'));
     }
   };
 
@@ -491,13 +488,12 @@ export default function App() {
         setFiles(prev => prev.map(f =>
           f.name === filename ? { ...f, qr_active: data.qr_active, qr_state: data.qr_state } : f
         ));
-        showToast(`QR for "${filename}" is now ${data.qr_state.toUpperCase()}.`, 'success');
+        showToast(data.qr_state === 'active' ? msg.qrOn(filename) : msg.qrPaused(filename), 'success');
       } else {
-        const err = await res.json().catch(() => ({ detail: 'Error' }));
-        showToast(err.detail || 'Could not toggle QR status.');
+        showToast(msg.failed(`change the QR for ${projectTitle(filename)}`, await serverDetail(res)));
       }
     } catch {
-      showToast('Network error while toggling QR.');
+      showToast(msg.failed(`change the QR for ${projectTitle(filename)}`));
     }
   };
 
@@ -505,16 +501,15 @@ export default function App() {
     try {
       const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}/destroy-qr`, { auth: true, method: 'POST' });
       if (res.ok) {
-        const data = await res.json();
         setFiles(prev => prev.map(f =>
           f.name === filename ? { ...f, qr_active: false, qr_state: 'destroyed' } : f
         ));
-        showToast(`QR for "${filename}" has been permanently destroyed.`, 'success');
+        showToast(msg.qrRetired(filename), 'success');
       } else {
-        showToast('Could not destroy QR.');
+        showToast(msg.failed(`retire the QR for ${projectTitle(filename)}`, await serverDetail(res)));
       }
     } catch {
-      showToast('Network error while destroying QR.');
+      showToast(msg.failed(`retire the QR for ${projectTitle(filename)}`));
     }
   };
 
@@ -522,16 +517,15 @@ export default function App() {
     try {
       const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}/regenerate-qr`, { auth: true, method: 'POST' });
       if (res.ok) {
-        const data = await res.json();
         setFiles(prev => prev.map(f =>
           f.name === filename ? { ...f, qr_active: false, qr_state: 'inactive' } : f
         ));
-        showToast(`QR for "${filename}" regenerated! It is now INACTIVE — activate it when ready.`, 'success');
+        showToast(msg.qrRestored(filename), 'success');
       } else {
-        showToast('Could not regenerate QR.');
+        showToast(msg.failed(`bring back the QR for ${projectTitle(filename)}`, await serverDetail(res)));
       }
     } catch {
-      showToast('Network error while regenerating QR.');
+      showToast(msg.failed(`bring back the QR for ${projectTitle(filename)}`));
     }
   };
 
@@ -594,12 +588,7 @@ export default function App() {
   };
 
   return (
-    <div className={`w-full h-screen text-white font-sans selection:bg-violet-500/30 relative bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 ${view === 'landing' ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'}`}>
-      {view !== 'chat' && view !== 'goodbye' && <MouseGlow />}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-violet-600/20 blur-[120px] animate-blob" />
-        <div className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] rounded-full bg-indigo-600/20 blur-[120px] animate-blob animation-delay-2000" />
-      </div>
+    <div className="pc-app">
       {view === 'landing' && <LandingPage onNavigate={setView} />}
       {view === 'goodbye' && <ThankYou />}
       {view === 'qr-unavailable' && (
@@ -639,6 +628,7 @@ export default function App() {
           onDestroyQr={handleDestroyQr}
           onRegenerateQr={handleRegenerateQr}
           onLogout={handleLogout}
+          onToast={showToast}
         />
       )}
       {view === 'chat' && (
@@ -647,7 +637,7 @@ export default function App() {
           status={status}
           notice={notice}
           spoken={spoken}
-          projectName={cleanProductName(activeFile)}
+          projectName={projectTitle(activeFile)}
           activeFile={activeFile}
           isAdmin={isAdmin}
           isMuted={isMuted}
@@ -665,90 +655,7 @@ export default function App() {
         />
       )}
 
-      {/* ── Toast Notifications ── */}
-      <style>{`
-        @keyframes toast-slide-in {
-          from { opacity: 0; transform: translateX(100%) scale(0.95); }
-          to   { opacity: 1; transform: translateX(0)   scale(1); }
-        }
-        @keyframes toast-slide-out {
-          from { opacity: 1; transform: translateX(0)   scale(1); }
-          to   { opacity: 0; transform: translateX(100%) scale(0.95); }
-        }
-        .lumira-toast {
-          animation: toast-slide-in 0.35s cubic-bezier(.22,1,.36,1) both;
-          pointer-events: auto;
-        }
-      `}</style>
-      <div style={{
-        position: 'fixed', top: '20px', right: '20px', zIndex: 9999,
-        display: 'flex', flexDirection: 'column', gap: '10px',
-        maxWidth: '340px', pointerEvents: 'none'
-      }}>
-        {toasts.map(toast => {
-          const isSuccess = toast.type === 'success';
-          const accentColor = isSuccess ? '16,185,129' : '239,68,68';
-          const titleColor = isSuccess ? '#6ee7b7' : '#fca5a5';
-          const titleLabel = isSuccess ? 'Done' : 'Error';
-          const iconEmoji = isSuccess ? '✓' : '⚡';
-          return (
-          <div
-            key={toast.id}
-            className="lumira-toast"
-            style={{
-              display: 'flex', alignItems: 'flex-start', gap: '12px',
-              padding: '14px 16px',
-              background: 'linear-gradient(135deg, rgba(30,10,40,0.92), rgba(20,10,35,0.96))',
-              backdropFilter: 'blur(20px)',
-              borderRadius: '14px',
-              border: `1px solid rgba(${accentColor},0.35)`,
-              boxShadow: `0 8px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(${accentColor},0.1), inset 0 1px 0 rgba(255,255,255,0.06)`,
-            }}
-          >
-            {/* Icon */}
-            <div style={{
-              width: '32px', height: '32px', borderRadius: '10px', flexShrink: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: `rgba(${accentColor},0.15)`,
-              border: `1px solid rgba(${accentColor},0.3)`,
-              fontSize: '16px', fontWeight: 700, color: titleColor
-            }}>
-              {iconEmoji}
-            </div>
-            {/* Message */}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{
-                margin: 0, fontSize: '0.78rem', fontWeight: 600,
-                color: titleColor, letterSpacing: '0.02em', marginBottom: '2px'
-              }}>
-                {titleLabel}
-              </p>
-              <p style={{
-                margin: 0, fontSize: '0.82rem', lineHeight: 1.5,
-                color: 'rgba(203,213,225,0.85)'
-              }}>
-                {toast.message}
-              </p>
-            </div>
-            {/* Dismiss */}
-            <button
-              onClick={() => setToasts(prev => prev.filter(t => t.id !== toast.id))}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: 'rgba(148,163,184,0.6)', fontSize: '18px',
-                lineHeight: 1, padding: '2px', flexShrink: 0,
-                pointerEvents: 'auto',
-                transition: 'color 0.2s'
-              }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
-              onMouseLeave={e => e.currentTarget.style.color = 'rgba(148,163,184,0.6)'}
-            >
-              ×
-            </button>
-          </div>
-          );
-        })}
-      </div>
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

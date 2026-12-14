@@ -1,0 +1,124 @@
+/* Placard: the look of the label card beside an exhibit, on the visitor screen's Night colours.
+   Serif headings, small-capital labels, thin rules instead of boxes. Nothing frosted, nothing
+   drifting. Screens add their own file; everything shared lives here. */
+:root {
+  --field: #120c2b;
+  --ink: #ece6ff;
+  --accent: #a68bff;
+  --on-accent: #160d33;
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--field));
+  --surface: color-mix(in srgb, var(--ink) 6%, var(--field));
+  --line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --on: #7ee0b0;
+  --paused: #f2b36b;
+  --danger: #ffb3b3;
+  --serif: "Source Serif 4 Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html, body { background: var(--field); color: var(--ink); }
+
+.pc-app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--field);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.pc-app ::selection { background: var(--accent); color: var(--on-accent); }
+.pc-app :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:where(.pc-app) :is(h1, h2, h3, p) { margin: 0; }
+
+.pc-serif { font-family: var(--serif); font-weight: 500; letter-spacing: -0.01em; }
+.pc-cap {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pc-cap--accent { color: var(--accent); }
+.pc-rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
+
+.pc-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+.pc-mark::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, var(--accent) 55%, #5b3fd6);
+}
+
+.pc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  font: 600 14px/1.2 var(--sans);
+  color: var(--ink);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.2s var(--ease), box-shadow 0.2s var(--ease), color 0.2s var(--ease);
+}
+.pc-btn:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .pc-btn:not(:disabled):hover { background: var(--surface); } }
+.pc-btn--primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+@media (hover: hover) {
+  .pc-btn--primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
+}
+.pc-btn--quiet { box-shadow: none; padding-inline: 10px; }
+.pc-btn--danger { color: var(--danger); }
+.pc-btn--small { min-height: 34px; padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+@media (pointer: coarse) { .pc-btn, .pc-btn--small { min-height: 44px; } }
+
+.pc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pc-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pc-status[data-tone="on"] { color: var(--on); }
+.pc-status[data-tone="paused"] { color: var(--paused); }
+.pc-status[data-tone="retired"] { color: var(--muted); }
+
+.pc-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
