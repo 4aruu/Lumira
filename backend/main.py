@@ -19,6 +19,7 @@ from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
 from get_models import PARAKEET, SUPERTONIC
 from rag import index as rag_index
+from rag import slots as rag_slots
 from rag import store as rag_store
 from routes import files as files_routes
 from routes.analytics_routes import router as analytics_router
@@ -37,6 +38,7 @@ FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 def create_app(settings: Settings) -> FastAPI:
     ensure_data_dirs(settings)
     configure_logging(settings.log_level, settings.log_dir)
+    rag_slots.configure(settings.rag_parallel, settings.rag_max_waiting)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

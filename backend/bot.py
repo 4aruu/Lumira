@@ -104,9 +104,15 @@ def _reply(
             yield _small_talk(kind, project, visitor)
             return
 
-    question = offered or (_SOMETHING_NEW if personality.wants_more(message) else message)
-    drafted = agent.draft(question, project, list(visitor.turns), allowed)
-    topics = personality.topics_in(drafted.gathered_text)
+    follow_up = offered is None and personality.wants_more(message)
+    question = offered or (_SOMETHING_NEW if follow_up else message)
+    drafted = agent.draft(question, project, list(visitor.turns), allowed, follow_up=follow_up)
+    if isinstance(drafted, agent.Refusal) and drafted.reason == "busy":
+        yield host.say("busy", [])  # nothing remembered: the visitor will ask again
+        return
+    # A cached answer read nothing this time; its offers come from the whole PDF.
+    read = agent.text_of(project) if isinstance(drafted, agent.Reply) else drafted.gathered_text
+    topics = personality.topics_in(read)
     if isinstance(drafted, agent.Refusal) and drafted.reason in _STOPPED:
         yield host.say("muddled", topics)
         return
