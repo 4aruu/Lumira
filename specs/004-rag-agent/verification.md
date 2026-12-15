@@ -302,3 +302,23 @@ Suggested questions: 0.00 s, 7 of 7 answered. GPU memory after the run: 6.0 of 8
 Nobody among ten hears the busy line, and the longest wait halved. Still to try, each measured
 on this run: flash attention (`OLLAMA_FLASH_ATTENTION=1`, less memory and faster with four
 contexts), then more than four at once if memory allows.
+
+### `python stress_test.py --crowd`, four at a time with flash attention (2026-12-16)
+
+`OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_NO_CLOUD=1` added as Windows user variables; the Ollama log
+shows both, with `OLLAMA_NUM_PARALLEL:4`.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | Without flash attention |
+|---|---|---|---|---|
+| 1 | 0.8 s | 1.7 s | 0 of 3 | 0.9 s |
+| 5 | 2.3 s | 4.5 s | 0 of 15 | 2.4 s |
+| 10 | **6.0 s** | 13.9 s | 0 of 30 | 6.0 s |
+| 20 | 4.5 s | 13.8 s | 25 of 60 | 4.5 s |
+
+Suggested questions: 0.00 s usually, 2.75 s at most, 7 of 7 answered: one of the seven wasn't
+prepared (its check refused it while preparing) and was answered fresh when tapped.
+GPU memory: 5.9 of 8 GB (6.0 without).
+
+**Flash attention made no measurable difference** at this context size; it stays on (no cost, a
+little less memory). **SC-006 is still 6.0 s against < 5 s.** Each fresh question is two model
+calls (answer, then check), and four at a time on this GPU is the limit of what parallelism buys.
