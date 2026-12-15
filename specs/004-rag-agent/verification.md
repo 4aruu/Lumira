@@ -282,3 +282,23 @@ checks, so it can't add an unchecked one. Covered answers are still below the 11
 Covered by `tests/test_busy.py` (one slot, one waiting: the third visitor hears the busy line at
 once, with no pages and no model call) and by the busy counts above. Not yet clicked through in
 a browser with `RAG_MAX_WAITING=1`.
+
+### `python stress_test.py --crowd`, Ollama four at a time (2026-12-16)
+
+`OLLAMA_NUM_PARALLEL=4` set as a Windows user variable and Ollama restarted; its log shows
+`OLLAMA_NUM_PARALLEL:4` and all 33 layers on the GPU. Same settings and script as above.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | One at a time | Before US4 |
+|---|---|---|---|---|---|
+| 1 | 0.9 s | 1.9 s | 0 of 3 | 1.0 s | 1.5 s |
+| 5 | 2.4 s | 6.5 s | 0 of 15 | 4.9 s | 5.1 s |
+| 10 | **6.0 s** | 13.2 s | 0 of 30 | 11.6 s | 18.1 s |
+| 20 | 4.5 s | 12.2 s | 26 of 60 | 8.5 s | 20.0 s |
+
+Suggested questions: 0.00 s, 7 of 7 answered. GPU memory after the run: 6.0 of 8 GB, so
+`RAG_PARALLEL=3` isn't needed.
+
+**SC-006 (ten at once, median < 5 s): not met, 6.0 s** (18.1 s before US4, a third of it now).
+Nobody among ten hears the busy line, and the longest wait halved. Still to try, each measured
+on this run: flash attention (`OLLAMA_FLASH_ATTENTION=1`, less memory and faster with four
+contexts), then more than four at once if memory allows.
