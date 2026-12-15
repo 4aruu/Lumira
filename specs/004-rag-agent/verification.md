@@ -233,3 +233,52 @@ Run on a copy of `data/`, visitor screen for GUARD, the redesigned screen.
 
 Checks: 752 backend tests pass; ruff check and format are clean; ESLint reports the same 6
 problems in `App.jsx` as before this change and none in `ChatView.jsx` or `replyPages.js`.
+
+## T047 — US-004: crowd readiness (2026-12-15)
+
+Measured on the exhibitor laptop (RTX 4060 8 GB), five real PDFs, `qwen3.5:4b`, with the
+settings' defaults `RAG_PARALLEL=4`, `RAG_MAX_WAITING=8`. **Ollama was already running from the
+tray without `OLLAMA_NUM_PARALLEL`**, so it took one model call at a time whatever Lumira allowed
+(the case the new startup warning names). These runs show what the cache and the busy line do on
+their own; the parallel run is still to come.
+
+### `python stress_test.py --crowd`
+
+Each size starts with the cache emptied and the suggested questions prepared, like a booth that
+has just opened.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | Before US4 (T001) |
+|---|---|---|---|---|
+| 1 | 1.0 s | 1.6 s | 0 of 3 | 1.5 s |
+| 5 | 4.9 s | 10.4 s | 0 of 15 | 5.1 s |
+| 10 | **11.6 s** | 25.4 s | 2 of 30 | 18.1 s |
+| 20 | 8.5 s | 26.7 s | 34 of 60 | 20.0 s |
+
+Suggested questions, tapped after preparing: **0.00 s** usual and longest, 7 of 7 answered
+(target < 0.5 s: met).
+
+At 20 the median falls because over half the visitors hear the busy line at once instead of
+waiting: FR-023 working as designed. GPU memory in use after the run: 5.0 of 8 GB.
+
+**SC-006 (ten at once, median < 5 s): not met yet** (18.1 → 11.6 s). Every fresh question still
+waits for one model at a time. Next: set `OLLAMA_NUM_PARALLEL=4` for the user, restart Ollama,
+and run the crowd test again; if GPU memory runs out, `RAG_PARALLEL=3`.
+
+### `python stress_test.py` (FR-029: no loss in quality)
+
+| Measure | US4 | US3 (run 3) | Target |
+|---|---|---|---|
+| Covered questions answered right | 107 / 120 | 108 / 120 | ≥ 110 |
+| Uncovered questions answered anyway | 7 / 79 | 6 / 79 | ≤ 7 |
+| Answers without a page | 0 | 0 | 0 |
+| Checked answer ready to show (median) | 1.74 s | 1.70 s | ≤ 1.5 s |
+| First words heard (median) | 0.9 s | 0.8 s | — |
+
+Within the ±3 run-to-run variation recorded for US3: the cache gives only answers that passed both
+checks, so it can't add an unchecked one. Covered answers are still below the 110 bar, as in US3.
+
+### quickstart.md "US-004" busy check
+
+Covered by `tests/test_busy.py` (one slot, one waiting: the third visitor hears the busy line at
+once, with no pages and no model call) and by the busy counts above. Not yet clicked through in
+a browser with `RAG_MAX_WAITING=1`.
