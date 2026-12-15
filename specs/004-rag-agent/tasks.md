@@ -133,17 +133,17 @@ description: "Task list for Lumira's RAG Agent"
 
 ### Tests for User Story 4 ⚠️ write first, watch fail
 
-- [ ] T039 [P] [US4] Write `backend/tests/test_cache.py`: same question after case/space/punctuation normalisation hits; a new `documents.id` for the project misses (data-model.md "In-memory structures"); `evict` on delete/replace; follow-ups are never stored; only checked replies are stored; LRU holds at most 512; `prepare(project)` fills the cache with the project's suggested questions
-- [ ] T040 [P] [US4] Write `backend/tests/test_busy.py`: with `rag_parallel=1` and `rag_max_waiting=1`, a third simultaneous question gets the busy line at once (no model call) and its stream has no trailer; at most `rag_parallel` model calls run concurrently; after the project's QR is deactivated, a visitor asking a cached question gets the 403, not the cached answer
-- [ ] T041 [P] [US4] Extend `backend/tests/test_preflight.py`: `start_ollama` passes `OLLAMA_NUM_PARALLEL` equal to `rag_parallel` in the child environment; startup logs a warning when Ollama is already running and the variable is unset
+- [X] T039 [P] [US4] Write `backend/tests/test_cache.py`: same question after case/space/punctuation normalisation hits; a new `documents.id` for the project misses (data-model.md "In-memory structures"); `evict` on delete/replace; follow-ups are never stored; only checked replies are stored; LRU holds at most 512; `prepare(project)` fills the cache with the project's suggested questions
+- [X] T040 [P] [US4] Write `backend/tests/test_busy.py`: with `rag_parallel=1` and `rag_max_waiting=1`, a third simultaneous question gets the busy line at once (no model call) and its stream has no trailer; at most `rag_parallel` model calls run concurrently; after the project's QR is deactivated, a visitor asking a cached question gets the 403, not the cached answer
+- [X] T041 [P] [US4] Extend `backend/tests/test_preflight.py`: `start_ollama` passes `OLLAMA_NUM_PARALLEL` equal to `rag_parallel` in the child environment; startup logs a warning when Ollama is already running and the variable is unset
 
 ### Implementation for User Story 4
 
-- [ ] T042 [US4] Implement `backend/rag/cache.py` (`get`, `put`, `evict`, `prepare`) per research R12; call `evict` from `rag.index.index_pdf` swaps and `rag.index.remove` in `backend/rag/index.py`
-- [ ] T043 [US4] Add the bounded semaphore and waiting counter around model calls in `backend/rag/agent.py`, and a cache lookup before gather / store after a checked answer (research R13)
-- [ ] T044 [P] [US4] Add a `busy` line set to `backend/services/personality.py` (warm, short, asks to try again in a moment) and a test case in `backend/tests/test_personality.py`
-- [ ] T045 [US4] Set `OLLAMA_NUM_PARALLEL` in `start_ollama` and warn otherwise in `backend/core/preflight.py`
-- [ ] T046 [US4] In `backend/main.py`, after `sync_all`, run `rag.cache.prepare` for every indexed project in the background; `rag.index.index_pdf` triggers `prepare` for its project after a swap
+- [X] T042 [US4] Implement `backend/rag/cache.py` (`get`, `put`, `evict`, `prepare`) per research R12; call `evict` from `rag.index.index_pdf` swaps and `rag.index.remove` in `backend/rag/index.py`
+- [X] T043 [US4] Add the bounded semaphore and waiting counter around model calls in `backend/rag/agent.py`, and a cache lookup before gather / store after a checked answer (research R13)
+- [X] T044 [P] [US4] Add a `busy` line set to `backend/services/personality.py` (warm, short, asks to try again in a moment) and a test case in `backend/tests/test_personality.py`
+- [X] T045 [US4] Set `OLLAMA_NUM_PARALLEL` in `start_ollama` and warn otherwise in `backend/core/preflight.py`
+- [X] T046 [US4] In `backend/main.py`, after `sync_all`, run `rag.cache.prepare` for every indexed project in the background; `rag.index.index_pdf` triggers `prepare` for its project after a swap
 - [ ] T047 [US4] Run `python stress_test.py --crowd`, the suggested-question timing and the busy check of quickstart.md "US-004"; record in `specs/004-rag-agent/verification.md` (median < 5 s, suggestions < 0.5 s); if VRAM runs out, set `rag_parallel` to 3 and re-measure
 
 **Checkpoint**: PR 4 — ten at once under 5 s median
