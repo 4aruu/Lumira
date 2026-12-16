@@ -117,7 +117,9 @@ def _reply(
         yield host.say("muddled", topics)
         return
 
-    opener = host.opener(drafted.text) if isinstance(drafted, agent.Proven) else ""
+    # Cached answers get a cheer too, so Lumira sounds the same however the answer was found.
+    answered = isinstance(drafted, (agent.Proven, agent.Reply))
+    opener = host.opener(drafted.text) if answered else ""
     if opener:
         yield f"{opener} "  # heard while the answer gets its second look
     result = agent.confirm(drafted) if isinstance(drafted, agent.Proven) else drafted

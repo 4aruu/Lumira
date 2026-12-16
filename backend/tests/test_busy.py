@@ -145,6 +145,17 @@ def test_a_cached_answer_skips_the_queue(booth):
     first.join(5)
 
 
+def test_a_cached_answer_can_open_with_a_cheer_like_any_other(booth, monkeypatch):
+    import bot
+
+    booth.go.set()
+    booth(session="s_1_first1")  # kept
+    monkeypatch.setattr(bot.Host, "opener", lambda self, answer: "Great question!")
+    reply = booth(session="s_1_second")
+    assert booth.calls == 1  # from the cache
+    assert reply.startswith("Great question! It listens for gunshots.")
+
+
 # ---- The slots themselves ----------------------------------------------------------------
 
 
