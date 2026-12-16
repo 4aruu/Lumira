@@ -7,17 +7,22 @@ services/answers.py holds the prompts and the proof. An answer reaches a visitor
 
 draft() and confirm() are the two halves of answer(), so the doorway can say a cheer while the
 check runs.
+
+US4 (research R12-R13): a visitor's first question about one project is kept once checked, and
+the same question is answered from the cache without the model. Each model call takes a slot
+(rag/slots.py); a new question that can't get one in time is a `busy` refusal.
 """
 
 import logging
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
 
-from rag import search, store
+from rag import cache, search, slots, store
 from services import answers
 from services.answers import LINE_BREAK, MAX_NOTES, Draft, Line, Notes
 
@@ -26,7 +31,8 @@ logger = logging.getLogger(__name__)
 DATASET_DIR = Path(__file__).resolve().parents[1] / "Dataset"
 # Seconds each step may take (research R14). The model calls are cut off by the client; search
 # is local, so it is timed afterwards; the whole question is checked before the check step.
-LIMITS = {"search": 2.0, "answer": 20.0, "check": 10.0, "question": 30.0}
+# "queue" is how long a new question waits for a free model before it hears the busy line.
+LIMITS = {"search": 2.0, "answer": 20.0, "check": 10.0, "question": 30.0, "queue": 10.0}
 SEARCH_K = 8  # passages gathered when a PDF is too long to give whole (research R9)
 
 
@@ -41,7 +47,7 @@ class Reply:
 @dataclass(frozen=True)
 class Refusal:
     """Why there is no answer. `reason` is one of gate, missing, proof, check, muddled, timeout,
-    or the model's own reading of the message: trick, upset, praise or chat."""
+    busy, or the model's own reading of the message: trick, upset, praise or chat."""
 
     reason: str
     gathered_text: str = ""  # what was read, so the doorway can offer topics from it
@@ -63,6 +69,7 @@ class Proven:
     draft: Draft
     text: str
     started: float
+    keep_as: tuple[str, int] | None = None  # (project, PDF version) to keep the answer under
 
     @property
     def gathered_text(self) -> str:
@@ -80,8 +87,10 @@ def answer(
     project: str | None,
     turns: list[tuple[str, str]],
     allowed: Callable[[str], bool],
+    *,
+    background: bool = False,
 ) -> Reply | Refusal:
-    result = draft(question, project, turns, allowed)
+    result = draft(question, project, turns, allowed, background=background)
     return confirm(result) if isinstance(result, Proven) else result
 
 
@@ -90,14 +99,25 @@ def draft(
     project: str | None,
     turns: list[tuple[str, str]],
     allowed: Callable[[str], bool],
-) -> Proven | Refusal:
-    """Route, gather, gate, answer and prove. Never calls the model when the gate says no.
+    *,
+    follow_up: bool = False,
+    background: bool = False,
+) -> Reply | Proven | Refusal:
+    """Route, look in the cache, gather, gate, answer and prove. Never calls the model when the
+    cache has the answer or the gate says no.
 
+    A cached `Reply` is already checked. `follow_up` ("tell me more") is never answered from the
+    cache. `background` (preparing answers) waits its turn for the model instead of being busy.
     Raises what the model's client raises for a model that can't be reached.
     """
     started = time.perf_counter()
     try:
-        gathered = gather(question, route(question, project, allowed))
+        projects = route(question, project, allowed)
+        version = None if follow_up else _version_for(project, projects)
+        kept = cache.get(*version, question) if version else None
+        if kept is not None:
+            return kept
+        gathered = gather(question, projects)
     except StepTimeout as late:
         logger.warning("step too slow", extra={"fields": {"step": late.step}})
         return Refusal("timeout")
@@ -105,7 +125,11 @@ def draft(
     if not gathered.relevant or not notes.lines:
         return Refusal("gate", notes.text)
     try:
-        written = answers.best_draft(notes, turns, question, timeout=LIMITS["answer"])
+        with _slot(background):
+            written = answers.best_draft(notes, turns, question, timeout=LIMITS["answer"])
+    except slots.Busy:
+        logger.info("busy", extra={"fields": {"waiting": slots.waiting()}})
+        return Refusal("busy", notes.text)
     except answers.Muddled:
         return Refusal("muddled", notes.text)
     except httpx.TimeoutException:
@@ -116,28 +140,65 @@ def draft(
     text = answers.proven(written, notes, question)
     if text is None:
         return Refusal("proof", notes.text)
-    return Proven(question, tuple(turns), notes, written, text, started)
+    # Only a first question is kept: later ones were answered with the conversation in view.
+    keep_as = version if not turns else None
+    return Proven(question, tuple(turns), notes, written, text, started, keep_as)
 
 
 def confirm(proven: Proven) -> Reply | Refusal:
     """The check, given the cited lines in context (research R10, as measured in US3), then
     the pages."""
     notes = proven.notes
-    if time.perf_counter() - proven.started > LIMITS["question"]:
+    left = LIMITS["question"] - (time.perf_counter() - proven.started)
+    if left < 0:
         logger.warning("step too slow", extra={"fields": {"step": "question"}})
         return Refusal("timeout", notes.text)
     cited = notes.context(proven.draft.lines)
     try:
-        holds = answers.holds_up(
-            cited, list(proven.turns), proven.question, proven.text, timeout=LIMITS["check"]
-        )
+        with slots.hold(left):  # never busy: this question is already being answered
+            holds = answers.holds_up(
+                cited, list(proven.turns), proven.question, proven.text, timeout=LIMITS["check"]
+            )
+    except slots.Busy:
+        logger.warning("step too slow", extra={"fields": {"step": "check queue"}})
+        return Refusal("timeout", notes.text)
     except httpx.TimeoutException:
         logger.warning("step too slow", extra={"fields": {"step": "check"}})
         return Refusal("timeout", notes.text)
     if not holds:
         return Refusal("check", notes.text)
     project, pages = notes.pages(proven.draft.lines)
-    return Reply(proven.text, pages, project, checked=True)
+    reply = Reply(proven.text, pages, project, checked=True)
+    if proven.keep_as:
+        cache.put(*proven.keep_as, proven.question, reply)
+    return reply
+
+
+def _slot(background: bool) -> AbstractContextManager[None]:
+    if background:
+        return slots.hold(LIMITS["question"])
+    return slots.admit(LIMITS["queue"])
+
+
+# ---- Cache -------------------------------------------------------------------------------
+
+
+def _version_for(project: str | None, projects: list[str]) -> tuple[str, int] | None:
+    """What a question about one indexed project is kept under. Answers from several projects,
+    from all-projects chat or from a PDF not indexed yet are never kept."""
+    if project is None:
+        return None
+    name = Path(project).name
+    if projects != [name]:
+        return None
+    document_id = version_of(name)
+    return (name, document_id) if document_id is not None else None
+
+
+def version_of(project: str) -> int | None:
+    """The id of the project's PDF version that is searched now, if there is one."""
+    document = store.active_document(project)
+    return document.id if document is not None else None
 
 
 # ---- Route -------------------------------------------------------------------------------

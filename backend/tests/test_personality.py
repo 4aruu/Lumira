@@ -187,3 +187,13 @@ def test_no_line_states_a_number_or_a_half_filled_blank(host):
         for line in lines:
             text = line.format(topic="how it works", menu="how it works")
             assert not re.search(r"\d|[{}]", text), (kind, line)
+
+
+def test_the_busy_line_is_short_kind_and_asks_to_try_again(host):
+    lines = personality.LINES["busy"]
+    assert len(lines) >= 3
+    for line in lines:
+        assert len(line.split()) <= 20, line
+        assert "again" in line.lower() or "moment" in line.lower(), line
+        assert "{" not in line, line  # nothing offered: the visitor can't be answered now
+    assert host.say("busy", topics_in(NOTES)) in lines

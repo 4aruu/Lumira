@@ -111,7 +111,7 @@ def test_running_ollama_with_the_model_needs_nothing(monkeypatch):
     from core.preflight import ensure_ollama
     from services import answer_model
 
-    def _no_start():
+    def _no_start(parallel):
         raise AssertionError("already running")
 
     with fake_ollama([answer_model.MODEL]) as server:
@@ -126,10 +126,13 @@ def test_ollama_is_started_when_it_is_off(monkeypatch):
     monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{_free_port()}")
     with fake_ollama([answer_model.MODEL]) as server:
 
-        def _start():
+        def _start(parallel):
             monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
+            started.append(parallel)
 
-        ensure_ollama(start=_start)
+        started = []
+        ensure_ollama(start=_start, parallel=3)
+        assert started == [3]
 
 
 def test_ollama_that_never_comes_up_is_a_plain_problem(monkeypatch):
@@ -137,7 +140,7 @@ def test_ollama_that_never_comes_up_is_a_plain_problem(monkeypatch):
 
     monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{_free_port()}")
     with pytest.raises(StartupProblem, match="Ollama"):
-        ensure_ollama(start=lambda: None, wait_seconds=0.2)
+        ensure_ollama(start=lambda parallel: None, wait_seconds=0.2)
 
 
 def test_missing_answer_model_says_how_to_get_it(monkeypatch):
@@ -148,6 +151,42 @@ def test_missing_answer_model_says_how_to_get_it(monkeypatch):
         monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
         with pytest.raises(StartupProblem, match=f"ollama pull {answer_model.MODEL}"):
             ensure_ollama()
+
+
+def test_ollama_is_started_with_as_many_parallel_answers_as_lumira_allows(monkeypatch, tmp_path):
+    import subprocess
+
+    from core import preflight
+
+    started = {}
+    monkeypatch.setattr(preflight.shutil, "which", lambda name: str(tmp_path / "ollama.exe"))
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kwargs: started.update(kwargs))
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    preflight.start_ollama(parallel=3)
+    assert started["env"]["OLLAMA_NUM_PARALLEL"] == "3"
+    assert started["env"]["OLLAMA_HOST"] == "127.0.0.1:1"  # the rest of the environment is kept
+
+
+def test_a_running_ollama_without_the_parallel_setting_is_warned_about(monkeypatch, caplog):
+    from core.preflight import ensure_ollama
+    from services import answer_model
+
+    monkeypatch.delenv("OLLAMA_NUM_PARALLEL", raising=False)
+    with fake_ollama([answer_model.MODEL]) as server:
+        monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
+        ensure_ollama(start=lambda parallel: None, parallel=3)
+    assert "OLLAMA_NUM_PARALLEL=3" in caplog.text
+
+
+def test_a_running_ollama_with_the_parallel_setting_is_not_warned_about(monkeypatch, caplog):
+    from core.preflight import ensure_ollama
+    from services import answer_model
+
+    monkeypatch.setenv("OLLAMA_NUM_PARALLEL", "4")
+    with fake_ollama([answer_model.MODEL]) as server:
+        monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
+        ensure_ollama(start=lambda parallel: None)
+    assert "OLLAMA_NUM_PARALLEL" not in caplog.text
 
 
 def test_ollama_not_installed_says_where_to_get_it(monkeypatch, tmp_path):
