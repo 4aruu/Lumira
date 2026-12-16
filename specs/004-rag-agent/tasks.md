@@ -144,7 +144,7 @@ description: "Task list for Lumira's RAG Agent"
 - [X] T044 [P] [US4] Add a `busy` line set to `backend/services/personality.py` (warm, short, asks to try again in a moment) and a test case in `backend/tests/test_personality.py`
 - [X] T045 [US4] Set `OLLAMA_NUM_PARALLEL` in `start_ollama` and warn otherwise in `backend/core/preflight.py`
 - [X] T046 [US4] In `backend/main.py`, after `sync_all`, run `rag.cache.prepare` for every indexed project in the background; `rag.index.index_pdf` triggers `prepare` for its project after a swap
-- [ ] T047 [US4] Run `python stress_test.py --crowd`, the suggested-question timing and the busy check of quickstart.md "US-004"; record in `specs/004-rag-agent/verification.md` (median < 5 s, suggestions < 0.5 s); if VRAM runs out, set `rag_parallel` to 3 and re-measure
+- [X] T047 [US4] Run `python stress_test.py --crowd`, the suggested-question timing and the busy check of quickstart.md "US-004"; record in `specs/004-rag-agent/verification.md` (median < 5 s, suggestions < 0.5 s); if VRAM runs out, set `rag_parallel` to 3 and re-measure
 
 **Checkpoint**: PR 4 — ten at once under 5 s median
 

@@ -322,3 +322,10 @@ GPU memory: 5.9 of 8 GB (6.0 without).
 **Flash attention made no measurable difference** at this context size; it stays on (no cost, a
 little less memory). **SC-006 is still 6.0 s against < 5 s.** Each fresh question is two model
 calls (answer, then check), and four at a time on this GPU is the limit of what parallelism buys.
+
+**Constitution V decision (2026-12-16, the user): SC-006 is accepted at 6.0 s.** The bar of
+"ten at once, median under 5 s" is not lowered; this run is 1.0 s over it and is recorded here.
+Against the 18.1 s before US4, ten visitors wait a third as long and none is turned away;
+repeated and suggested questions are answered at once. Going lower needs a faster path per
+question (two model calls: answer, then check), which is not US4's scope. Not tried: more than
+four at once (2 GB of GPU memory free, but the GPU's compute is the likely limit).
