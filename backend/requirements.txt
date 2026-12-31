@@ -1,17 +1,17 @@
 # Lumira backend runtime dependencies (top-level only, pinned).
-fastapi==0.123.2
+fastapi==0.170.8
 uvicorn==0.35.0
-python-multipart==0.0.22
-python-dotenv==1.1.1
+python-multipart==0.0.37
+python-dotenv==1.2.5
 pydantic==2.11.9
 pydantic-settings==2.10.1
 SQLAlchemy==2.0.43
 alembic==1.20.1
 numpy==2.3.3
-pypdf==6.0.0
-fpdf2==2.8.7
+pypdf==7.4.2
+fpdf2==2.9.0
 python-docx==1.2.0
-fastembed==0.7.4
+fastembed==0.10.1
 sherpa-onnx==2.0.3
 av==16.1.0
 ollama==0.6.5
