@@ -32,3 +32,34 @@ jobs:
         # Prints recall and timing on the committed PDFs; never fails the build.
         run: python search_test.py
         continue-on-error: true
+      - name: Dependency audit (report only)
+        # Known CVEs in pinned runtime packages (pypdf, pillow, starlette, ...).
+        # Becomes blocking once the dependency-upgrade PR lands.
+        run: pip-audit -r requirements.txt
+        continue-on-error: true
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency audit (shipped packages)
+        # Only what ends up in the built page; fails on high or critical.
+        run: npm audit --omit=dev --audit-level=high
+      - name: Dependency audit (dev tools, report only)
+        # vite, vitest, eslint and friends; becomes blocking after the upgrade PR.
+        run: npm audit --audit-level=high
+        continue-on-error: true
