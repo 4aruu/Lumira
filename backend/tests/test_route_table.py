@@ -1,6 +1,10 @@
 """Spec FR-007: every /api route is either explicitly public or requires an exhibitor token."""
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
+
+# Since FastAPI 0.137, app.routes is a tree: an included router shows up as one internal node,
+# not as its routes. iter_route_contexts() is FastAPI's way to walk every route with its
+# effective path and dependencies; never walk app.routes directly here.
 
 
 def _requires_exhibitor(dependant) -> bool:
@@ -13,8 +17,8 @@ def _requires_exhibitor(dependant) -> bool:
 
 def _api_routes(app) -> dict[tuple[str, str], bool]:
     table = {}
-    for route in app.routes:
-        if isinstance(route, APIRoute) and route.path.startswith("/api"):
+    for route in iter_route_contexts(app.routes):
+        if isinstance(route.original_route, APIRoute) and route.path.startswith("/api"):
             for method in route.methods:
                 table[(method, route.path)] = _requires_exhibitor(route.dependant)
     return table
@@ -39,12 +43,26 @@ def test_public_routes_all_exist(app):
     assert missing == []
 
 
+def test_route_walk_sees_every_documented_operation(app):
+    """The walk above must not go blind again: every /api operation in OpenAPI is in it."""
+    documented = {
+        (method.upper(), path)
+        for path, operations in app.openapi()["paths"].items()
+        if path.startswith("/api")
+        for method in operations
+    }
+    table = _api_routes(app)
+    assert documented, "OpenAPI lists no /api operations"
+    assert sorted(documented - set(table)) == []
+    assert any(table.values()), "no protected route found"
+
+
 def _unclassifiable_api_routes(app) -> list[str]:
     """Routes under /api the table above can't see: mounts, websockets, raw Starlette routes."""
     return sorted(
         route.path
-        for route in app.routes
-        if getattr(route, "path", "").startswith("/api") and not isinstance(route, APIRoute)
+        for route in iter_route_contexts(app.routes)
+        if (route.path or "").startswith("/api") and not isinstance(route.original_route, APIRoute)
     )
 
 
