@@ -124,7 +124,9 @@ export default function useAudio() {
             src.buffer = buf;
             src.connect(ctx.destination);
             src.start(0);
-        } catch (_) { }
+        } catch {
+            // Best effort: a browser that refuses the silent frame still plays later audio.
+        }
     }, [_getCtx]);
 
     /**
@@ -167,7 +169,7 @@ export default function useAudio() {
                 if (generationRef.current !== myGeneration) return null;
 
                 return audioBuffer;
-            } catch (_) {
+            } catch {
                 return null;
             }
         })();
@@ -211,7 +213,11 @@ export default function useAudio() {
         fetchesRef.current = new AbortController();
 
         if (currentSourceRef.current) {
-            try { currentSourceRef.current.stop(); } catch (_) { }
+            try {
+                currentSourceRef.current.stop();
+            } catch {
+                // Already ended on its own: nothing left to stop.
+            }
             currentSourceRef.current = null;
         }
 
