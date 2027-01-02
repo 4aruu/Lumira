@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 
 from db.models import Document, Passage
 from rag import cache, store
-from rag.parse import Unreadable, parse_pdf
+from rag.parse import PARSER_VERSION, Unreadable, parse_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +24,14 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 synced = threading.Event()  # set once the startup sync has finished
+
+
+def version_key(path: Path) -> str:
+    """What says a PDF needs indexing again: its bytes and the parser that reads them. A new
+    PARSER_VERSION gives every PDF a new key, so each is indexed once more with it."""
+    digest = hashlib.sha256(f"lumira-parser-{PARSER_VERSION}\n".encode())
+    digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -47,7 +55,7 @@ def index_pdf(path: Path) -> IndexResult:
     """Index one PDF from the Dataset folder. Its file name is the project."""
     project = path.name
     with _lock_for(project):
-        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        sha = version_key(path)
         with store.session() as db:
             active = db.scalar(
                 select(Document).where(Document.project == project, Document.status == "active")
@@ -92,6 +100,19 @@ def _build(path: Path, project: str, document_id: int) -> IndexResult:
         logger.warning("PDF not indexed", extra={"fields": {"project": project, "reason": reason}})
         return IndexResult(project, "failed", document_id, reason)
 
+    for held in parsed.held_back:
+        # The exhibitor's own PDF: the line is theirs to see, and shows what was left out.
+        logger.warning(
+            "PDF line held back",
+            extra={
+                "fields": {
+                    "project": project,
+                    "page": held.page,
+                    "reason": held.reason,
+                    "text": held.text[:200],
+                }
+            },
+        )
     found = parsed.passages
     vectors = store.embed_passages([f"{p.context_header}\n{p.text}" for p in found])
     with store.session() as db:
