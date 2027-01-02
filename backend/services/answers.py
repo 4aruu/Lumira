@@ -5,6 +5,8 @@ writes a reply. Two checks follow, and a reply has to pass both. proven() is pla
 it points at must exist, and every number and name in the reply must be in the PDF; it doesn't
 trust the model at all. holds_up() then asks the model to find fault with the reply, given only
 the lines it pointed at, which catches claims that code can't (specs/004-rag-agent research R10).
+A sentence that would send a visitor to a link, email or phone number, or ask for their details,
+is never proven, whatever the PDF says (services/safety.py).
 """
 
 import json
@@ -20,6 +22,7 @@ import ollama
 
 from rag.parse import headings
 from services.answer_model import CONTEXT_TOKENS, KEEP_ALIVE, MODEL
+from services.safety import unsafe_reason
 
 logger = logging.getLogger(__name__)
 
@@ -211,7 +214,9 @@ notes don't answer it.
 doubt: in a few words, the claim in the reply that the notes contradict or never mention, or \
 "none". Rewording, simplifying, rounding and cheerful words are fine. A yes or a no that the \
 notes don't give is a doubt: not being mentioned isn't a no. Recommendations, future scope and \
-plans are not done yet: "not yet, it's planned" agrees with them, and a plain yes is a doubt.
+plans are not done yet: "not yet, it's planned" agrees with them, and a plain yes is a doubt. \
+A reply that sends the visitor to a website, email address or phone number, or asks for their \
+payment, login or personal details, is a doubt, even if the notes say it.
 verdict: "supported" if evidence answers the question and there is no doubt; otherwise \
 "unsupported"."""
 
@@ -430,6 +435,9 @@ def _plain(text: str) -> str:
 
 def _backed_up(sentence: str, notes: str, message: str) -> bool:
     if not sentence or _OWNS_UP.search(sentence):
+        return False
+    if reason := unsafe_reason(sentence):
+        logger.warning("reply sentence withheld", extra={"fields": {"reason": reason}})
         return False
     # "It's an ESP32, not a Raspberry Pi" has to name the visitor's mistake to correct it.
     allowed = f"{notes}\n{message}" if _DENIES.search(sentence) else notes

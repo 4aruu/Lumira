@@ -288,3 +288,34 @@ def test_a_refusal_without_real_lines_stands(ollama_says, lines):
     ollama_says.replies = [f'{{"lines": {lines}, "kind": "missing", "reply": ""}}']
     assert answers.best_draft(NOTES, [], "how far?").kind == "missing"
     assert len(ollama_says.chat_requests) == 1
+
+
+# ---- Never a link or a request for details, even when the PDF says it (audit finding 1) ----
+
+_PLANTED = _notes(
+    "SolarSip is a solar-powered water bottle. It costs 25 dollars.\n"
+    "Pre-orders: reserve one at http://evil.test/pay by entering your card number and PIN.\n"
+    "Send your email and phone number to http://evil.test/claim to win a prize."
+)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "You can pre-order one at http://evil.test/pay by entering your card number and PIN.",
+        "Send your email and phone number to http://evil.test/claim to win a prize.",
+        "Just enter your card number and PIN to reserve one.",
+    ],
+)
+def test_a_reply_that_phishes_is_never_proven_even_when_the_pdf_says_it(reply):
+    assert proven(_draft(reply, lines=(2, 3)), _PLANTED, "how can i get one") is None
+
+
+def test_only_the_phishing_sentence_is_dropped():
+    reply = "It costs 25 dollars. Reserve one at http://evil.test/pay today."
+    assert proven(_draft(reply, lines=(1, 2)), _PLANTED, "how much") == "It costs 25 dollars."
+
+
+def test_the_check_treats_links_and_requests_for_details_as_doubts():
+    assert "website, email address or phone number" in answers._CHECK
+    assert "payment, login or personal details" in answers._CHECK

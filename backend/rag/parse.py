@@ -2,14 +2,24 @@
 
 research.md R5: split at detected headings, pack whole lines into passages of about 1,000
 characters with one line of overlap, and drop header/footer lines repeated on most pages.
+
+Only what a reader can see is kept (security audit 2027-01-02, finding 1): text drawn in
+near-white, in an invisible text mode, too small to read or off the page is dropped, and so is
+a line written to an AI instead of a reader. Both are kept in `held_back` with the reason.
 """
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
+
+from services.safety import speaks_to_an_ai
+
+# Bumped whenever the same PDF would give different lines, so every PDF is indexed again.
+PARSER_VERSION = 2
 
 TARGET_CHARS = 1000  # a passage closes once it reaches this; a line is never split
 MIN_CHARS = 200  # less readable text than this is no PDF to answer from
@@ -20,6 +30,13 @@ _NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*[.)]?|[IVX]+\.)\s+\S")
 _BULLET = re.compile(r"^[•\-–*●▪>]")
 _SENTENCE_END = re.compile(r"[.!?:]$")
 _LITTLE = frozenset("a an and as at by for from in of on or the to vs with".split())
+
+# --- Text a reader can't see ---
+_NEAR_WHITE = 0.9  # every colour channel at least this bright (0-1)
+_MIN_POINTS = 2.0  # smaller text can't be read on a page
+_PAGE_SLACK = 5.0  # points around the page still counted as on it
+_INVISIBLE_MODES = {3, 7}  # text render modes that paint nothing
+_MIN_CUT = 3  # a hidden fragment shorter than this is left inside a visible line
 
 
 class Unreadable(Exception):
@@ -46,21 +63,38 @@ class Passage:
 
 
 @dataclass(frozen=True)
+class HeldBack:
+    """A line, or part of one, that is in the file but never answered from."""
+
+    page: int
+    text: str
+    reason: str  # "hidden" (a reader can't see it) or "to_ai" (it instructs the model)
+
+
+@dataclass(frozen=True)
 class ParsedPdf:
     title: str
     page_count: int
     lines: list[tuple[int, str]]  # every kept line once, in reading order
     passages: list[Passage]
+    held_back: tuple[HeldBack, ...] = ()
 
 
 def parse_pdf(path: Path) -> ParsedPdf:
     """Raises Unreadable when the file isn't a PDF or has no readable text."""
+    held_back: list[HeldBack] = []
     try:
-        pages = [page.extract_text() or "" for page in PdfReader(path).pages]
+        page_lines = [
+            _visible_lines(page, number, held_back)
+            for number, page in enumerate(PdfReader(path).pages, 1)
+        ]
     except Exception as error:  # pypdf raises many types for a damaged file
         raise Unreadable("this file couldn't be opened as a PDF") from error
+    page_count = len(page_lines)
 
-    page_lines = [_clean(text) for text in pages]
+    for number, found in enumerate(page_lines, 1):
+        held_back.extend(HeldBack(number, line, "to_ai") for line in found if speaks_to_an_ai(line))
+    page_lines = [[line for line in found if not speaks_to_an_ai(line)] for found in page_lines]
     page_lines = _without_repeats(page_lines)
     lines = [(number, line) for number, found in enumerate(page_lines, 1) for line in found]
     if sum(len(line) for _, line in lines) < MIN_CHARS:
@@ -70,10 +104,126 @@ def parse_pdf(path: Path) -> ParsedPdf:
     title = _title(lines, headings, path.stem)
     return ParsedPdf(
         title=title,
-        page_count=len(pages),
+        page_count=page_count,
         lines=lines,
         passages=_pack(lines, headings, title),
+        held_back=tuple(held_back),
     )
+
+
+# ---- What a reader can see ----------------------------------------------------------------
+
+
+def _visible_lines(page: PageObject, number: int, held_back: list[HeldBack]) -> list[str]:
+    """The page's lines as pypdf reads them, less any text a reader can't see.
+
+    pypdf reports each piece of text with the drawing state it was painted in; a piece painted
+    near-white, in an invisible mode, too small or off the page is hidden. A page with nothing
+    hidden gives exactly pypdf's lines. Otherwise a line made only of hidden text is dropped
+    and hidden pieces inside a visible line are cut out.
+    """
+    box = page.mediabox
+    bounds = (
+        float(box.left) - _PAGE_SLACK,
+        float(box.bottom) - _PAGE_SLACK,
+        float(box.right) + _PAGE_SLACK,
+        float(box.top) + _PAGE_SLACK,
+    )
+    state = {"fill": (0.0, 0.0, 0.0), "mode": 0}
+    saved: list[dict] = []
+    visible: list[str] = []
+    hidden: list[str] = []
+
+    def before(operator: bytes | str, operands: list, _cm: list, _tm: list) -> None:
+        op = operator.decode("latin-1") if isinstance(operator, bytes) else operator
+        if op == "q":
+            saved.append(dict(state))
+        elif op == "Q" and saved:
+            state.update(saved.pop())
+        elif op == "Tr" and operands:
+            state["mode"] = int(operands[0])
+        elif op in ("cs", "g", "rg", "k", "sc", "scn"):
+            state["fill"] = _fill(op, operands)
+
+    def piece(text: str, cm: list, tm: list, _font: object, size: float) -> None:
+        if not text.strip():
+            return
+        if _is_hidden(state, cm, tm, size, bounds):
+            hidden.append(text)
+        else:
+            visible.append(text)
+
+    text = page.extract_text(visitor_operand_before=before, visitor_text=piece) or ""
+    lines = _clean(text)
+    if not hidden:
+        return lines
+    return _without_hidden(lines, visible, hidden, number, held_back)
+
+
+def _fill(op: str, operands: list) -> tuple[float, ...]:
+    """The fill colour an operator sets, as RGB in 0-1. A colour that can't be read is black,
+    so a page is never thinned on a guess."""
+    try:
+        values = [float(value) for value in operands]
+    except (TypeError, ValueError):  # a named or pattern colour
+        return (0.0, 0.0, 0.0)
+    if op == "cs" or not values:  # a new colour space starts at black
+        return (0.0, 0.0, 0.0)
+    if len(values) == 1:
+        return (values[0],) * 3
+    if len(values) == 3:
+        return tuple(values)
+    if len(values) == 4:
+        c, m, y, k = values
+        return ((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k))
+    return (0.0, 0.0, 0.0)
+
+
+def _is_hidden(state: dict, cm: list, tm: list, size: float, bounds: tuple) -> bool:
+    if state["mode"] in _INVISIBLE_MODES or min(state["fill"]) >= _NEAR_WHITE:
+        return True
+    # The text matrix times the current matrix: how big the text is, and where, on the page.
+    a = tm[0] * cm[0] + tm[1] * cm[2]
+    b = tm[0] * cm[1] + tm[1] * cm[3]
+    c = tm[2] * cm[0] + tm[3] * cm[2]
+    d = tm[2] * cm[1] + tm[3] * cm[3]
+    x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+    y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+    if abs(size) * math.sqrt(abs(a * d - b * c)) < _MIN_POINTS:
+        return True
+    left, bottom, right, top = bounds
+    return not (left <= x <= right and bottom <= y <= top)
+
+
+def _squashed(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def _without_hidden(
+    lines: list[str], visible: list[str], hidden: list[str], page: int, held_back: list[HeldBack]
+) -> list[str]:
+    seen = _squashed("".join(visible))
+    unseen = _squashed("".join(hidden))
+    kept: list[str] = []
+    for line in lines:
+        flat = _squashed(line)
+        if flat in seen:
+            kept.append(line)
+            continue
+        if flat in unseen:
+            held_back.append(HeldBack(page, line, "hidden"))
+            continue
+        # Part visible, part hidden: cut the hidden pieces out of the line.
+        rest = line
+        for fragment in hidden:
+            fragment = fragment.strip()
+            if len(fragment) >= _MIN_CUT and fragment in rest:
+                rest = rest.replace(fragment, " ")
+                held_back.append(HeldBack(page, fragment, "hidden"))
+        rest = re.sub(r"\s+", " ", rest).strip()
+        if rest:
+            kept.append(rest)
+    return kept
 
 
 def _title(lines: list[tuple[int, str]], headings: set[int], stem: str) -> str:
