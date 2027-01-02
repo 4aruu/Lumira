@@ -56,10 +56,6 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Dependency audit (shipped packages)
-        # Only what ends up in the built page; fails on high or critical.
-        run: npm audit --omit=dev --audit-level=high
-      - name: Dependency audit (dev tools, report only)
-        # vite, vitest, eslint and friends; becomes blocking after the upgrade PR.
+      - name: Dependency audit
+        # Shipped packages and dev tools (vite, vitest, eslint); fails on high or critical.
         run: npm audit --audit-level=high
-        continue-on-error: true
