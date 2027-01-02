@@ -7,6 +7,16 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings see only what a test sets, never backend/.env (the owner's real address and
+    tunnel live there). A test that wants a file passes _env_file explicitly."""
+    from core.config import Settings, StorageSettings
+
+    for settings_class in (Settings, StorageSettings):
+        monkeypatch.setitem(settings_class.model_config, "env_file", None)
+
+
 @pytest.fixture
 def settings_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     """Minimal valid environment with an isolated data dir; yields tmp_path."""
@@ -20,6 +30,8 @@ def settings_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Pa
     monkeypatch.setenv("JWT_SECRET", "t" * 64)
     monkeypatch.setenv("EXHIBITOR_EMAILS", "exhibitor@example.com")
     monkeypatch.setenv("STT_ENABLED", "false")
+    monkeypatch.delenv("PUBLIC_URL", raising=False)
+    monkeypatch.delenv("TUNNEL_NAME", raising=False)
     config.get_settings.cache_clear()
     engine.get_engine.cache_clear()
     yield tmp_path

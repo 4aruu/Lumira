@@ -171,7 +171,7 @@ def test_all_projects_chat_searches_every_allowed_project(booth):
 
 
 @pytest.fixture
-def relevance_min(monkeypatch):
+def relevance_min(monkeypatch, settings_env):
     from core.config import get_settings
 
     def set_min(value: str) -> None:

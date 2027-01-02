@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Shield, Mail, Lock } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { apiFetch, setToken } from '../api';
-import Button from './Button';
-import WaterFlow from './WaterFlow';
+import CodeInput from './CodeInput';
+import './ExhibitorLogin.css';
 
 const ExhibitorLogin = ({ onNavigate, onLoginSuccess, expiredMessage = '' }) => {
     const [authStep, setAuthStep] = useState('email');
@@ -31,7 +31,7 @@ const ExhibitorLogin = ({ onNavigate, onLoginSuccess, expiredMessage = '' }) => 
             setSessionId(data.session_id);
             setInfoMessage(data.message || "If this email is registered, a code was sent.");
             setAuthStep("otp");
-        } catch (err) { setErrorMessage("Network error."); }
+        } catch { setErrorMessage("Network error."); }
         finally { setIsSendingOtp(false); }
     };
 
@@ -46,115 +46,90 @@ const ExhibitorLogin = ({ onNavigate, onLoginSuccess, expiredMessage = '' }) => 
             const data = await res.json();
             setToken(data.access_token);
             onLoginSuccess();
-        } catch (err) { setErrorMessage("Network error."); }
+        } catch { setErrorMessage("Network error."); }
     };
 
+    const submit = (e) => {
+        e.preventDefault();
+        if (authStep === 'email') handleSendOtp();
+        else handleVerifyOtp();
+    };
+
+    const showExpired = expiredMessage && !errorMessage && authStep === 'email';
+    const showInfo = infoMessage && authStep === 'otp' && !errorMessage;
+
     return (
-        <div className="flex flex-col items-center justify-center h-full p-6 relative z-10">
-            <WaterFlow />
-
-            {/* Glass Morphism Login Card */}
-            <div className="w-full max-w-md relative group">
-                {/* Glow Effect */}
-                <div className="absolute -inset-1 bg-gradient-to-r from-violet-600 to-indigo-600 rounded-3xl blur-2xl opacity-20 group-hover:opacity-30 transition duration-500"></div>
-
-                {/* Main Card */}
-                <div className="relative bg-gradient-to-br from-slate-900/90 to-slate-800/90 backdrop-blur-2xl p-10 rounded-3xl border border-white/10 shadow-2xl">
-
-                    {/* Icon Header with Clay Effect */}
-                    <div className="flex justify-center mb-8">
-                        <div className="relative">
-                            <div className="absolute inset-0 bg-violet-600/30 rounded-2xl blur-xl"></div>
-                            <div className="relative w-16 h-16 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-violet-500/30 border border-white/10">
-                                <Shield className="text-white w-8 h-8" />
-                            </div>
-                        </div>
-                    </div>
-
-                    <h2 className="text-3xl font-bold text-white text-center mb-3 bg-clip-text text-transparent bg-gradient-to-r from-white to-violet-200">
-                        Exhibitor Login
-                    </h2>
-                    <p className="text-slate-400 text-center text-sm mb-10">
-                        {authStep === 'email' ? 'Enter your email for verification' : 'Enter the 6-digit code from your email'}
+        <div className="login">
+            <aside className="login-side">
+                <span className="pc-mark">Lumira</span>
+                <div className="login-intro">
+                    <p className="pc-cap pc-cap--accent">For exhibitors</p>
+                    <h1 className="pc-serif">Set up your <em>stand</em>.</h1>
+                    <p className="login-lede pc-serif">
+                        Upload your project's PDF, print its QR code, and Lumira answers visitors from it.
                     </p>
-
-                    {expiredMessage && !errorMessage && authStep === 'email' && (
-                        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-sm">
-                            {expiredMessage}
-                        </div>
-                    )}
-
-                    {infoMessage && authStep === 'otp' && !errorMessage && (
-                        <div className="mb-6 p-4 bg-violet-500/10 border border-violet-500/30 rounded-2xl text-violet-200 text-sm">
-                            {infoMessage}
-                        </div>
-                    )}
-
-                    {errorMessage && (
-                        <div className="mb-6 p-4 bg-red-500/10 backdrop-blur-sm border border-red-500/30 rounded-2xl text-red-400 text-sm">
-                            {errorMessage}
-                        </div>
-                    )}
-
-                    <div className="space-y-6">
-                        {authStep === 'email' ? (
-                            <div className="space-y-6">
-                                <div className="relative group">
-                                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5 z-10" />
-                                    <input
-                                        type="email"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        placeholder="name@company.com"
-                                        className="w-full bg-slate-950/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 outline-none transition-all"
-                                    />
-                                </div>
-                                <Button
-                                    onClick={handleSendOtp}
-                                    disabled={isSendingOtp}
-                                    className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold py-4 rounded-2xl hover:shadow-lg hover:shadow-violet-500/30 transition-all duration-300 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed border border-white/10"
-                                >
-                                    {isSendingOtp ? 'Sending...' : 'Send Verification Code'}
-                                </Button>
-                            </div>
-                        ) : (
-                            <div className="space-y-6 animate-in slide-in-from-right">
-                                <div className="relative group">
-                                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5 z-10" />
-                                    <input
-                                        type="text"
-                                        value={otp}
-                                        onChange={(e) => setOtp(e.target.value)}
-                                        placeholder="123456"
-                                        className="w-full bg-slate-950/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl pl-12 pr-4 py-4 text-white text-center tracking-[0.5em] font-mono text-xl focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 outline-none transition-all"
-                                    />
-                                </div>
-                                <Button
-                                    onClick={handleVerifyOtp}
-                                    disabled={isSendingOtp}
-                                    className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold py-4 rounded-2xl hover:shadow-lg hover:shadow-violet-500/30 transition-all duration-300 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed border border-white/10"
-                                >
-                                    Verify & Login
-                                </Button>
-                                <button
-                                    onClick={() => { setAuthStep('email'); setOtp(''); }}
-                                    className="w-full text-sm text-slate-400 hover:text-violet-400 transition-colors py-2"
-                                >
-                                    Change Email
-                                </button>
-                            </div>
-                        )}
-
-                        <Button
-                            variant="ghost"
-                            onClick={() => onNavigate('landing')}
-                            className="w-full mt-4 text-sm text-slate-500 hover:text-white bg-white/5 hover:bg-white/10 py-3 rounded-2xl transition-all border border-transparent hover:border-white/10"
-                        >
-                            Back to Home
-                        </Button>
-                    </div>
                 </div>
-            </div>
+                <button type="button" className="pc-btn pc-btn--quiet login-back" onClick={() => onNavigate('landing')}>
+                    <ArrowLeft size={16} aria-hidden="true" /> Back to home
+                </button>
+            </aside>
+
+            <main className="login-main">
+                <form className="login-form" onSubmit={submit} noValidate>
+                    <h2 className="pc-serif">Sign in</h2>
+
+                    {showExpired && <p className="login-note" data-tone="paused" role="status">{expiredMessage}</p>}
+                    {showInfo && <p className="login-note" role="status">{infoMessage}</p>}
+
+                    {authStep === 'email' ? (
+                        <div className="login-field">
+                            <label htmlFor="login-email">Email</label>
+                            <input
+                                id="login-email"
+                                className="login-input"
+                                type="email"
+                                autoComplete="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="name@company.com"
+                                aria-invalid={errorMessage ? true : undefined}
+                                aria-describedby={errorMessage ? 'login-error' : undefined}
+                            />
+                            {errorMessage && <p id="login-error" className="login-error" role="alert">{errorMessage}</p>}
+                        </div>
+                    ) : (
+                        <div className="login-field">
+                            <label htmlFor="login-code">Enter the 6-digit code from your email</label>
+                            <CodeInput
+                                id="login-code"
+                                value={otp}
+                                onChange={setOtp}
+                                describedBy={errorMessage ? 'login-error' : undefined}
+                            />
+                            {errorMessage && <p id="login-error" className="login-error" role="alert">{errorMessage}</p>}
+                        </div>
+                    )}
+
+                    {authStep === 'email' ? (
+                        <button type="submit" className="pc-btn pc-btn--primary login-submit" disabled={isSendingOtp}>
+                            {isSendingOtp ? 'Sending…' : 'Send me a code'}
+                        </button>
+                    ) : (
+                        <>
+                            <button type="submit" className="pc-btn pc-btn--primary login-submit" disabled={otp.length !== 6}>
+                                Sign in
+                            </button>
+                            <button
+                                type="button"
+                                className="pc-btn pc-btn--quiet"
+                                onClick={() => { setAuthStep('email'); setOtp(''); setErrorMessage(''); }}
+                            >
+                                Use a different email
+                            </button>
+                        </>
+                    )}
+                </form>
+            </main>
         </div>
     );
 };

@@ -1,0 +1,27 @@
+/* What a visitor sees when a scanned QR cannot open a project: a placard, not an alarm. */
+.status-screen {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 6vw, 64px) clamp(16px, 5vw, 40px);
+}
+.status-body {
+  width: 100%;
+  max-width: 32rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.status-body .pc-mark { margin-bottom: clamp(32px, 8vh, 64px); }
+.status-project {
+  width: 100%;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+.status-project[data-tone="danger"] { color: var(--danger); }
+.status-project[data-tone="paused"] { color: var(--paused); }
+.status-project[data-tone="retired"] { color: var(--muted); }
+.status-body h1 { margin-top: 18px; font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.08; }
+.status-text { margin-top: 14px; color: var(--muted); font-size: 1rem; line-height: 1.6; }
+.status-body .pc-btn { margin-top: 28px; }

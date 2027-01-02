@@ -7,9 +7,11 @@
     "dev": "vite --host",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/source-serif-4": "^5.3.2",
     "lucide-react": "^0.555.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.1",
@@ -30,6 +32,7 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
-    "vite": "^7.1.6"
+    "vite": "^7.1.6",
+    "vitest": "^5.1.2"
   }
 }
