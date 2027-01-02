@@ -69,7 +69,7 @@ def main() -> int:
 
 def prepare() -> Settings:
     settings = load_settings(ask=input if sys.stdin and sys.stdin.isatty() else None)
-    ensure_ollama()
+    ensure_ollama(parallel=settings.rag_parallel)
     ensure_data_dirs(settings)
     migrate_database()
 

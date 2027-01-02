@@ -268,3 +268,15 @@ def test_lumira_says_where_visitors_go(capsys):
         server.shutdown()
         server.server_close()
     assert "Visitors' QR codes open https://lumira.example.com" in capsys.readouterr().out
+
+
+def test_ollama_is_asked_for_the_parallel_setting(steps, settings_env, monkeypatch):
+    import start
+    from core.config import get_settings
+
+    monkeypatch.setenv("RAG_PARALLEL", "3")
+    get_settings.cache_clear()
+    given = {}
+    monkeypatch.setattr(start, "ensure_ollama", lambda **kwargs: given.update(kwargs))
+    start.main()
+    assert given == {"parallel": 3}

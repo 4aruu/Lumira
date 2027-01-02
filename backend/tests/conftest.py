@@ -131,6 +131,29 @@ def reset_rate_limits() -> Iterator[None]:
     limiter.reset()
 
 
+class Queued(list):
+    """Projects queued for preparing; `real` is the real cache.prepare_soon."""
+
+    real: Callable[[str], None]
+
+
+@pytest.fixture(autouse=True)
+def prepared(monkeypatch: pytest.MonkeyPatch) -> Iterator[Queued]:
+    """Every test starts with no cached answers and the default crowd limits, and nothing is
+    prepared in the background: the projects queued for preparing are recorded instead."""
+    from core.config import Settings
+    from rag import cache, slots
+
+    queued = Queued()
+    queued.real = cache.prepare_soon
+    monkeypatch.setattr(cache, "prepare_soon", queued.append)
+    cache.clear()
+    fields = Settings.model_fields
+    slots.configure(fields["rag_parallel"].default, fields["rag_max_waiting"].default)
+    yield queued
+    cache.clear()
+
+
 class FakeEmbedder:
     """Bag-of-words vectors: same words, same direction. No model download in tests."""
 

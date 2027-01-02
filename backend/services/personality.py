@@ -104,6 +104,13 @@ LINES: dict[str, tuple[str, ...]] = {
         "Sorry, I lost my train of thought! Could you ask me that again?",
         "Oh, I got a little tangled up there! Would you mind asking once more?",
     ),
+    # Too many visitors waiting (FR-023): nothing offered, since nothing can be answered now.
+    "busy": (
+        "Ooh, so many curious minds at once! Could you ask me again in a moment?",
+        "I'm answering a few visitors right now! Please try me again in a moment.",
+        "What a busy booth! Give me a moment, then ask me again. I'd love to answer!",
+        "Lots of great questions at once! Ask me again in just a moment, please.",
+    ),
     # --- Small talk ---
     "greetings": (
         "Hey, welcome! I'm Lumira. Ask me anything about what you see here!",

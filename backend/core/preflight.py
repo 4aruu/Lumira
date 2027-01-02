@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
@@ -18,6 +19,9 @@ from core.config import BACKEND_DIR, EMAIL_PATTERN, Settings
 from services import answer_model
 
 ENV_FILE = BACKEND_DIR / ".env"
+PARALLEL = Settings.model_fields["rag_parallel"].default
+
+logger = logging.getLogger(__name__)
 
 SETTING_HINTS = {
     "smtp_email": "the Gmail address that sends dashboard sign-in codes",
@@ -74,8 +78,9 @@ def _save_setting(env_file: Path, name: str, value: str) -> None:
         file.write(text)
 
 
-def start_ollama() -> None:
-    """Start Ollama in the background. It keeps running after Lumira closes."""
+def start_ollama(parallel: int = PARALLEL) -> None:
+    """Start Ollama in the background, answering `parallel` questions at once (research R13).
+    It keeps running after Lumira closes."""
     local = Path(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
     exe = shutil.which("ollama") or (str(local) if local.is_file() else None)
     if exe is None:
@@ -86,15 +91,27 @@ def start_ollama() -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        env={**os.environ, "OLLAMA_NUM_PARALLEL": str(parallel)},
     )
 
 
-def ensure_ollama(start: Callable[[], None] = start_ollama, wait_seconds: float = 30) -> None:
-    """Make sure Ollama is running and has the answer model."""
+def ensure_ollama(
+    start: Callable[[int], None] = start_ollama, wait_seconds: float = 30, parallel: int = PARALLEL
+) -> None:
+    """Make sure Ollama is running, answering `parallel` questions at once, with the model."""
     installed = _model_installed()
+    if installed is not None and "OLLAMA_NUM_PARALLEL" not in os.environ:
+        # Ollama started on its own (at sign-in, say), so Lumira couldn't tell it how many to
+        # answer at once. Lumira still sends it no more than RAG_PARALLEL.
+        logger.warning(
+            "Ollama was already running without OLLAMA_NUM_PARALLEL, so it may answer one "
+            "visitor at a time. Set OLLAMA_NUM_PARALLEL=%s as a Windows user variable, then "
+            "quit and reopen Ollama.",
+            parallel,
+        )
     if installed is None:
         print("Starting Ollama")
-        start()
+        start(parallel)
         deadline = time.monotonic() + wait_seconds
         while (installed := _model_installed()) is None:
             if time.monotonic() > deadline:

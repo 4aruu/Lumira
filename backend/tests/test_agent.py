@@ -389,3 +389,92 @@ def test_a_draft_can_be_confirmed_later(booth, model):
     assert proven.text == "It hears gunshots."
     assert len(model.chat_requests) == 1  # not checked yet
     assert agent.confirm(proven).pages == [2]
+
+
+# ---- Cached answers (US4) ----------------------------------------------------------------
+
+
+def test_a_checked_answer_is_reused_without_the_model(booth, model):
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()]
+    first = _ask("What does it hear?")
+    asked = len(model.chat_requests)
+    assert _ask("what does it hear") == first
+    assert len(model.chat_requests) == asked
+
+
+def test_a_cached_answer_is_reused_later_in_a_conversation(booth, model):
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()]
+    first = _ask("What does it hear?")
+    asked = len(model.chat_requests)
+    assert _ask("What does it hear?", turns=[("user", "hi"), ("assistant", "Hello!")]) == first
+    assert len(model.chat_requests) == asked
+
+
+def test_an_answer_given_mid_conversation_is_not_kept(booth, model):
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()] * 2
+    _ask("What does it hear?", turns=[("user", "what is it"), ("assistant", "A device.")])
+    _ask("What does it hear?")
+    assert len(model.chat_requests) == 4
+
+
+def test_a_follow_up_is_never_kept_or_reused(booth, model):
+    from rag import agent
+
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()] * 4
+    question = "Tell me something else about it that you haven't told me yet."
+    for _ in range(2):
+        drafted = agent.draft(question, "GUARD.pdf", [], lambda p: False, follow_up=True)
+        agent.confirm(drafted)
+    assert len(model.chat_requests) == 4
+    _ask("What does it hear?")
+    drafted = agent.draft("What does it hear?", "GUARD.pdf", [], lambda p: False, follow_up=True)
+    assert isinstance(drafted, agent.Proven)  # asked afresh, not taken from the cache
+
+
+def test_a_refused_answer_is_not_kept(booth, model):
+    model.replies = [_drafted([], kind="missing"), _drafted([], kind="missing")]
+    _ask("Does it have a warranty?")
+    asked = len(model.chat_requests)
+    model.replies = [_drafted([], kind="missing")]
+    _ask("Does it have a warranty?")
+    assert len(model.chat_requests) > asked
+
+
+def test_an_answer_from_two_projects_is_not_kept(booth, model):
+    allowed = lambda project: True  # noqa: E731
+    question = "what does NutriSwap suggest"
+    swap = _number("GUARD.pdf", "greener food", question, allowed)
+    model.replies = [_drafted([swap], "NutriSwap suggests a greener food."), _verdict()] * 2
+    _ask(question, allowed=allowed)
+    _ask(question, allowed=allowed)
+    assert len(model.chat_requests) == 4
+
+
+def test_all_projects_chat_is_not_kept(booth, model):
+    from rag import agent
+
+    allowed = lambda project: True  # noqa: E731
+    hears = _number(None, "TinyML model", "what does it hear", allowed)
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()] * 2
+    agent.answer("what does it hear", None, [], allowed)
+    agent.answer("what does it hear", None, [], allowed)
+    assert len(model.chat_requests) == 4
+
+
+def test_a_new_version_of_the_pdf_is_answered_afresh(booth, model):
+    from rag import index
+
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()]
+    _ask("What does it hear?")
+    make_pdf(booth / "GUARD.pdf", [*GUARD, ["3. Range", "It hears up to a kilometre away."]])
+    index.index_pdf(booth / "GUARD.pdf")
+    hears = _number("GUARD.pdf", "TinyML model")
+    model.replies = [_drafted([hears], "It hears gunshots."), _verdict()]
+    asked = len(model.chat_requests)
+    _ask("What does it hear?")
+    assert len(model.chat_requests) == asked + 2

@@ -7,7 +7,10 @@ Run it after any change to the answers, from the backend folder:
 
     python stress_test.py            every question, with anything suspicious listed
     python stress_test.py --all      every reply too, for reading through
-    python stress_test.py --crowd    how long visitors wait when many ask at once
+    python stress_test.py --crowd    how long visitors wait when many ask at once, how many
+                                     hear the busy line, and how fast suggested questions are
+
+RAG_PARALLEL and RAG_MAX_WAITING are read from the settings, as the app does.
 """
 
 import argparse
@@ -19,8 +22,9 @@ import threading
 import time
 
 import bot
-from rag import agent, index, store
-from services import answer_model
+from core.config import get_settings
+from rag import agent, cache, index, slots, store
+from services import answer_model, personality
 from stress_questions import CONVERSATIONS, ODD, PROJECTS, TEAM
 
 
@@ -30,6 +34,7 @@ class Crowd:
         self.waits: list[float] = []  # until the first words (SC-006)
         self.ready: list[float] = []  # until an answer's pages arrived (SC-005)
         self.pageless = 0  # answers that came without a page (SC-008, must be 0)
+        self.busy = 0  # visitors told to ask again in a moment (FR-023)
 
     def ask(self, question: str, project: str, session: str | None = None) -> tuple[str, bool]:
         """(the reply as shown, whether it was a checked answer)"""
@@ -48,6 +53,7 @@ class Crowd:
                 self.pageless += not pages
             else:
                 reply += piece
+        self.busy += reply in personality.LINES["busy"]
         if self.show_all:
             print(f"    {question}\n      -> {reply}")
         return reply, answered
@@ -110,6 +116,9 @@ def crowd_run() -> None:
     project = next(iter(PROJECTS))
     questions = [question for question, _ in PROJECTS[project]["covered"]]
     for size in (1, 5, 10, 20):
+        # Each size starts like a booth that has just opened: only the prepared answers kept.
+        cache.clear()
+        cache.prepare(project)
         crowd = Crowd(show_all=False)
 
         def visit(number: int, crowd: Crowd = crowd, size: int = size) -> None:
@@ -124,7 +133,24 @@ def crowd_run() -> None:
             thread.join()
         waits = sorted(crowd.waits)
         print(
-            f"{size:>2} at once: usual wait {waits[len(waits) // 2]:.1f} s, longest {waits[-1]:.1f} s"
+            f"{size:>2} at once: usual wait {waits[len(waits) // 2]:.1f} s, "
+            f"longest {waits[-1]:.1f} s, busy {crowd.busy} of {len(waits)}"
+        )
+    suggested_run(project)
+
+
+def suggested_run(project: str) -> None:
+    """Every suggested question, tapped once it has been prepared (SC: under 0.5 s)."""
+    cache.clear()
+    cache.prepare(project)
+    crowd = Crowd(show_all=False)
+    for number, topic in enumerate(personality.topics_in(agent.text_of(project))):
+        crowd.ask(topic.question, project, f"tap-{number}")
+    ready = sorted(crowd.ready)
+    if ready:
+        print(
+            f"suggested questions: answer shown in {ready[len(ready) // 2]:.2f} s usually, "
+            f"{ready[-1]:.2f} s at most, {len(ready)} of {len(crowd.waits)} answered"
         )
 
 
@@ -134,6 +160,11 @@ def main() -> int:
     parser.add_argument("--crowd", action="store_true", help="many visitors at once, only")
     options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    settings = get_settings()
+    slots.configure(settings.rag_parallel, settings.rag_max_waiting)
+    print(f"{settings.rag_parallel} answers at once, {settings.rag_max_waiting} may wait")
+    # This script prepares answers itself, when it measures; none on a thread of their own.
+    cache.prepare_soon = lambda project: None
     answer_model.answer_model_check()
     answer_model.load_answer_model()
     # As the app does at startup: the search index is what the gate and long PDFs read.

@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import delete, select
 
 from db.models import Document, Passage
-from rag import store
+from rag import cache, store
 from rag.parse import Unreadable, parse_pdf
 
 logger = logging.getLogger(__name__)
@@ -118,6 +118,8 @@ def _build(path: Path, project: str, document_id: int) -> IndexResult:
 
     _swap(project, document_id)
     store.forget(project)
+    cache.evict(project)
+    cache.prepare_soon(project)  # FR-020: the suggested questions, answered for the new version
     logger.info(
         "PDF indexed",
         extra={"fields": {"project": project, "passages": len(found), "pages": parsed.page_count}},
@@ -168,6 +170,7 @@ def remove(project: str) -> None:
             db.execute(delete(Document).where(Document.project == project))
             db.commit()
         store.forget(project)
+        cache.evict(project)
 
 
 def sync_all(dataset_dir: Path) -> None:
@@ -192,6 +195,9 @@ def sync_all(dataset_dir: Path) -> None:
             known = set(db.scalars(select(Document.project).distinct()))
         for project in known - names:
             remove(project)
+        # A restart starts with nothing kept, so every project is prepared, changed or not.
+        for project in store.indexed_projects():
+            cache.prepare_soon(project)
     finally:
         synced.set()
 

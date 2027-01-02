@@ -233,3 +233,99 @@ Run on a copy of `data/`, visitor screen for GUARD, the redesigned screen.
 
 Checks: 752 backend tests pass; ruff check and format are clean; ESLint reports the same 6
 problems in `App.jsx` as before this change and none in `ChatView.jsx` or `replyPages.js`.
+
+## T047 — US-004: crowd readiness (2026-12-15)
+
+Measured on the exhibitor laptop (RTX 4060 8 GB), five real PDFs, `qwen3.5:4b`, with the
+settings' defaults `RAG_PARALLEL=4`, `RAG_MAX_WAITING=8`. **Ollama was already running from the
+tray without `OLLAMA_NUM_PARALLEL`**, so it took one model call at a time whatever Lumira allowed
+(the case the new startup warning names). These runs show what the cache and the busy line do on
+their own; the parallel run is still to come.
+
+### `python stress_test.py --crowd`
+
+Each size starts with the cache emptied and the suggested questions prepared, like a booth that
+has just opened.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | Before US4 (T001) |
+|---|---|---|---|---|
+| 1 | 1.0 s | 1.6 s | 0 of 3 | 1.5 s |
+| 5 | 4.9 s | 10.4 s | 0 of 15 | 5.1 s |
+| 10 | **11.6 s** | 25.4 s | 2 of 30 | 18.1 s |
+| 20 | 8.5 s | 26.7 s | 34 of 60 | 20.0 s |
+
+Suggested questions, tapped after preparing: **0.00 s** usual and longest, 7 of 7 answered
+(target < 0.5 s: met).
+
+At 20 the median falls because over half the visitors hear the busy line at once instead of
+waiting: FR-023 working as designed. GPU memory in use after the run: 5.0 of 8 GB.
+
+**SC-006 (ten at once, median < 5 s): not met yet** (18.1 → 11.6 s). Every fresh question still
+waits for one model at a time. Next: set `OLLAMA_NUM_PARALLEL=4` for the user, restart Ollama,
+and run the crowd test again; if GPU memory runs out, `RAG_PARALLEL=3`.
+
+### `python stress_test.py` (FR-029: no loss in quality)
+
+| Measure | US4 | US3 (run 3) | Target |
+|---|---|---|---|
+| Covered questions answered right | 107 / 120 | 108 / 120 | ≥ 110 |
+| Uncovered questions answered anyway | 7 / 79 | 6 / 79 | ≤ 7 |
+| Answers without a page | 0 | 0 | 0 |
+| Checked answer ready to show (median) | 1.74 s | 1.70 s | ≤ 1.5 s |
+| First words heard (median) | 0.9 s | 0.8 s | — |
+
+Within the ±3 run-to-run variation recorded for US3: the cache gives only answers that passed both
+checks, so it can't add an unchecked one. Covered answers are still below the 110 bar, as in US3.
+
+### quickstart.md "US-004" busy check
+
+Covered by `tests/test_busy.py` (one slot, one waiting: the third visitor hears the busy line at
+once, with no pages and no model call) and by the busy counts above. Not yet clicked through in
+a browser with `RAG_MAX_WAITING=1`.
+
+### `python stress_test.py --crowd`, Ollama four at a time (2026-12-16)
+
+`OLLAMA_NUM_PARALLEL=4` set as a Windows user variable and Ollama restarted; its log shows
+`OLLAMA_NUM_PARALLEL:4` and all 33 layers on the GPU. Same settings and script as above.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | One at a time | Before US4 |
+|---|---|---|---|---|---|
+| 1 | 0.9 s | 1.9 s | 0 of 3 | 1.0 s | 1.5 s |
+| 5 | 2.4 s | 6.5 s | 0 of 15 | 4.9 s | 5.1 s |
+| 10 | **6.0 s** | 13.2 s | 0 of 30 | 11.6 s | 18.1 s |
+| 20 | 4.5 s | 12.2 s | 26 of 60 | 8.5 s | 20.0 s |
+
+Suggested questions: 0.00 s, 7 of 7 answered. GPU memory after the run: 6.0 of 8 GB, so
+`RAG_PARALLEL=3` isn't needed.
+
+**SC-006 (ten at once, median < 5 s): not met, 6.0 s** (18.1 s before US4, a third of it now).
+Nobody among ten hears the busy line, and the longest wait halved. Still to try, each measured
+on this run: flash attention (`OLLAMA_FLASH_ATTENTION=1`, less memory and faster with four
+contexts), then more than four at once if memory allows.
+
+### `python stress_test.py --crowd`, four at a time with flash attention (2026-12-16)
+
+`OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_NO_CLOUD=1` added as Windows user variables; the Ollama log
+shows both, with `OLLAMA_NUM_PARALLEL:4`.
+
+| Visitors at once | Usual (median) wait | Longest | Busy line | Without flash attention |
+|---|---|---|---|---|
+| 1 | 0.8 s | 1.7 s | 0 of 3 | 0.9 s |
+| 5 | 2.3 s | 4.5 s | 0 of 15 | 2.4 s |
+| 10 | **6.0 s** | 13.9 s | 0 of 30 | 6.0 s |
+| 20 | 4.5 s | 13.8 s | 25 of 60 | 4.5 s |
+
+Suggested questions: 0.00 s usually, 2.75 s at most, 7 of 7 answered: one of the seven wasn't
+prepared (its check refused it while preparing) and was answered fresh when tapped.
+GPU memory: 5.9 of 8 GB (6.0 without).
+
+**Flash attention made no measurable difference** at this context size; it stays on (no cost, a
+little less memory). **SC-006 is still 6.0 s against < 5 s.** Each fresh question is two model
+calls (answer, then check), and four at a time on this GPU is the limit of what parallelism buys.
+
+**Constitution V decision (2026-12-16, the user): SC-006 is accepted at 6.0 s.** The bar of
+"ten at once, median under 5 s" is not lowered; this run is 1.0 s over it and is recorded here.
+Against the 18.1 s before US4, ten visitors wait a third as long and none is turned away;
+repeated and suggested questions are answered at once. Going lower needs a faster path per
+question (two model calls: answer, then check), which is not US4's scope. Not tried: more than
+four at once (2 GB of GPU memory free, but the GPU's compute is the likely limit).

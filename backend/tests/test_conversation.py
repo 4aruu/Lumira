@@ -22,6 +22,7 @@ def lumira(monkeypatch):
     monkeypatch.setattr(agent, "route", lambda question, project, allowed: [project])
     monkeypatch.setattr(agent, "gather", lambda question, projects: agent.Gathered(notes, True))
     monkeypatch.setattr(agent, "text_of", lambda project: NOTES)
+    monkeypatch.setattr(agent, "version_of", lambda project: None)  # no index, so no cache
     queue, asked = [], []
 
     def _write(notes, turns, message, timeout=None):
