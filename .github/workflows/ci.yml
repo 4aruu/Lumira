@@ -32,3 +32,30 @@ jobs:
         # Prints recall and timing on the committed PDFs; never fails the build.
         run: python search_test.py
         continue-on-error: true
+      - name: Dependency audit
+        # Fails on any known CVE in the runtime packages and what they pull in.
+        # Ignored, no fix released yet: CVE-2026-137940 (Pillow ImageMath divide/modulo).
+        # Nothing in Lumira or its packages calls ImageMath. Remove when Pillow ships a fix.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency audit
+        # Shipped packages and dev tools (vite, vitest, eslint); fails on high or critical.
+        run: npm audit --audit-level=high
