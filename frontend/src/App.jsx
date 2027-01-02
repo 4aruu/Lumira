@@ -80,6 +80,9 @@ export default function App() {
       setView('exhibitor-login');
     });
     return () => onAuthExpired(null);
+    // Register once. stopEverything only uses refs, setters and the stable stopAudio, so the
+    // first render's copy stays correct; listing it would re-register on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- Analytics ---
@@ -169,6 +172,9 @@ export default function App() {
           setView('error');
         });
     }
+    // Once per page load. startAnalyticsSession only uses refs and setters; listing it would
+    // re-check the project and restart the session on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- Stop All ---
@@ -558,6 +564,9 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
+    // sendHeartbeat reads only refs, so an older copy behaves the same; listing it would
+    // swap the listener on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLocked, isAdmin]);
 
   // --- QR Tab Cleanup: clear URL params when visitor leaves ---
