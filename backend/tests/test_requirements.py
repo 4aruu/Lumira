@@ -25,8 +25,8 @@ def test_requirements_all_pinned_and_complete():
         "sqlalchemy",
         "alembic",
         "fastembed",
-        "faster-whisper",
-        "edge-tts",
+        "sherpa-onnx",
+        "av",
         "ollama",
         "pypdf",
         "fpdf2",
@@ -37,3 +37,13 @@ def test_requirements_all_pinned_and_complete():
         "limits",
     }:
         assert required in names
+
+
+def test_the_old_search_stack_is_gone():
+    """Lumira's own index replaced LangChain and Chroma (specs/004-rag-agent spec)."""
+    text = REQ.read_text("utf-8").lower()
+    assert "langchain" not in text
+    assert "chromadb" not in text
+    backend = REQ.parent
+    assert not (backend / "ingest.py").exists()
+    assert not (backend / "Utils").exists()

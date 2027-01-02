@@ -23,6 +23,7 @@ PUBLIC_API_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/auth/otp/verify"),
         ("GET", "/api/files/{filename}/exists"),
         ("POST", "/api/chat"),
+        ("GET", "/api/suggestions"),
         ("POST", "/api/stt"),
         ("GET", "/api/speak"),
         ("POST", "/api/analytics/session/start"),

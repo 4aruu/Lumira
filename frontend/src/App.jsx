@@ -12,16 +12,16 @@ import ThankYou from './components/ThankYou';
 import QrUnavailable from './components/QrUnavailable';
 
 // --- Hooks ---
-import useAudio from './hooks/useAudio';
+import useAudio, { takeSentences } from './hooks/useAudio';
+import { splitReply } from './replyPages';
 import useRecorder from './hooks/useRecorder';
 
 export default function App() {
   const [view, setView] = useState('landing');
   const [messages, setMessages] = useState([]);
-  const [textInput, setTextInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authExpiredMessage, setAuthExpiredMessage] = useState('');
 
@@ -47,12 +47,20 @@ export default function App() {
   const heartbeatRef = useRef(null);
   const visitorProjectRef = useRef(null);
 
-  // --- Abort Controller ---
+  // --- Abort Controllers ---
   const abortControllerRef = useRef(null);
+  const sttControllerRef = useRef(null);
+
+  // --- Visitor screen ---
+  const [notice, setNotice] = useState('');       // a short message under the orb
+  const [spoken, setSpoken] = useState(null);     // { id, index } of the sentence being read out
 
   // --- Custom Hooks ---
-  const { speakText, stopAudio, unlockAudio } = useAudio();
-  const { isListening, startRecording, stopRecording, cancelRecording, setOnRecordComplete } = useRecorder();
+  const { speakText, stopAudio, unlockAudio, playback, isMuted, setMuted, getVoiceLevel } = useAudio();
+  const {
+    isListening, startRecording, stopRecording, cancelRecording,
+    setOnRecordComplete, setOnRecordError, getMicLevel,
+  } = useRecorder();
 
   // --- Sign-in expiry: any refused exhibitor call returns to login with a message ---
   useEffect(() => {
@@ -120,18 +128,14 @@ export default function App() {
   useEffect(() => () => { if (heartbeatRef.current) clearInterval(heartbeatRef.current); }, []);
 
   // --- Helpers ---
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    return hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening";
-  };
-
-  /** Strip .pdf extension and format as readable product name */
+  /** The project's name, from its file: "GUARDdataset.pdf" is GUARD */
   const cleanProductName = (filename) => {
-    if (!filename) return 'this project';
-    return filename
+    const name = (filename || '')
       .replace(/\.pdf$/i, '')
-      .replace(/[_\-]+/g, ' ')
-      .replace(/\b\w/g, c => c.toUpperCase());
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s*data\s?set$/i, '')
+      .trim();
+    return name || 'this project';
   };
 
   // --- QR Scan Detection (with validation) ---
@@ -147,7 +151,7 @@ export default function App() {
           if (data.exists && data.qr_state === 'active') {
             setIsLocked(true);
             setActiveFile(projectParam);
-            setMessages([{ id: 1, type: 'ai', text: `${getGreeting()}! I'm your AI assistant for ${cleanProductName(projectParam)}. Tap to start.` }]);
+            setMessages([]);
             setView('chat');
             startAnalyticsSession(projectParam);
           } else if (data.exists && (data.qr_state === 'inactive' || data.qr_state === 'destroyed')) {
@@ -166,25 +170,17 @@ export default function App() {
           setErrorProject(projectParam);
           setView('error');
         });
-    } else {
-      setMessages([{ id: 1, type: 'ai', text: `${getGreeting()}! I am Lumira. Upload a PDF or scan a QR to begin.` }]);
-      setHasInteracted(true);
     }
   }, []);
 
   // --- Stop All ---
   const stopEverything = () => {
     if (abortControllerRef.current) { abortControllerRef.current.abort(); abortControllerRef.current = null; }
+    if (sttControllerRef.current) { sttControllerRef.current.abort(); sttControllerRef.current = null; }
     stopAudio();
     setIsLoading(false);
-  };
-
-  // --- Initial Interaction ---
-  const handleInitialInteraction = () => {
-    setHasInteracted(true);
-    // Unlock AudioContext on user gesture — critical for iOS TTS playback
-    unlockAudio();
-    speakText(isLocked ? `Connected to ${cleanProductName(activeFile)}. Ask me anything.` : "System Online.");
+    setIsTranscribing(false);
+    setSpoken(null);
   };
 
   // --- File Management ---
@@ -197,6 +193,14 @@ export default function App() {
       }
     } catch (error) { console.error("Network Error:", error); }
   };
+
+  // A new PDF is indexed in the background: look again until none is still building.
+  const stillBuilding = isAdmin && files.some(f => f.index === 'building');
+  useEffect(() => {
+    if (!stillBuilding) return;
+    const timer = setTimeout(fetchUploadedFiles, 3000);
+    return () => clearTimeout(timer);
+  }, [stillBuilding, files]);
 
   const handleDeleteFile = async (filename) => {
     if (!confirm(`Delete "${filename}"? This will invalidate any QR codes for this dataset.`)) return;
@@ -260,33 +264,29 @@ export default function App() {
   const handleVoiceUpload = async (audioBlob, ext = 'webm') => {
     // --- Accidental tap: blob is null when recording was too short ---
     if (!audioBlob) {
-      // Show a brief hint in the chat instead of transcribing noise
-      setMessages(prev => [...prev, {
-        id: Date.now(), type: 'ai',
-        text: '💡 Hold the mic button while speaking, then release to send.'
-      }]);
+      setNotice("I didn't catch that. Keep holding while you talk.");
       return;
     }
 
-    setIsLoading(true);
+    stopEverything();
+    setIsTranscribing(true);
     // Unlock AudioContext so the TTS response can play back
     unlockAudio();
+    const controller = new AbortController();
+    sttControllerRef.current = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 60000);
     try {
       const formData = new FormData();
-      // Use correct file extension so backend/Whisper can decode the audio format
       formData.append("file", audioBlob, `recording.${ext}`);
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 60000);
       const res = await apiFetch('/api/stt', {
         auth: isAdmin,
         method: "POST",
         body: formData,
         signal: controller.signal
       });
-      clearTimeout(timeout);
       if (res.status === 429) {
-        setIsLoading(false);
-        showToast("You're asking quickly. Give me a few seconds and try again.");
+        setNotice("You're asking quickly. Give me a few seconds and try again.");
         return;
       }
       if (!res.ok) {
@@ -296,25 +296,29 @@ export default function App() {
       }
       const data = await res.json();
       if (data.text?.trim()) {
-        sendMessageToBackend(data.text);
+        if (!controller.signal.aborted) sendMessageToBackend(data.text);
       } else {
-        console.warn("STT returned empty text");
-        setIsLoading(false);
+        setNotice("I didn't catch that. Try again, a little closer.");
       }
     } catch (e) {
+      if (e.name === 'AbortError' && !timedOut) return; // the visitor pressed Stop
       console.error("STT Error:", e);
-      setIsLoading(false);
-      if (e.name === 'AbortError') {
-        showToast('Voice processing timed out. Please try a shorter message.');
-      } else {
-        showToast('Could not process audio. Check your connection and try again.');
-      }
+      setNotice(timedOut
+        ? 'That took too long. Try a shorter question.'
+        : "I couldn't hear that properly. Check the connection and try again.");
+    } finally {
+      clearTimeout(timeout);
+      if (sttControllerRef.current === controller) sttControllerRef.current = null;
+      setIsTranscribing(false);
     }
   };
 
   // Wire up recorder callback — runs every render to keep ref fresh
   useEffect(() => {
     setOnRecordComplete(handleVoiceUpload);
+    setOnRecordError((err) => setNotice(err?.name === 'NotAllowedError'
+      ? "The microphone is blocked. Allow it in your browser's settings, or type instead."
+      : "I can't use the microphone here. You can type instead."));
   });
 
   // --- Chat Logic ---
@@ -327,10 +331,16 @@ export default function App() {
 
     setMessages(prev => [...prev, { id: userMsgId, type: 'user', text: textToSend }]);
     setIsLoading(true);
-    setTextInput('');
+    setNotice('');
 
-    abortControllerRef.current = new AbortController();
-    const signal = abortControllerRef.current.signal;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const signal = controller.signal;
+    let sentenceCount = 0;
+    const say = (sentence) => {
+      const index = sentenceCount++;
+      speakText(sentence, () => setSpoken({ id: aiMsgId, index }));
+    };
 
     try {
       setMessages(prev => [...prev, { id: aiMsgId, type: 'ai', text: '' }]);
@@ -351,14 +361,14 @@ export default function App() {
       if (response.status === 429) {
         const slowDown = "You're asking quickly. Give me a few seconds and try again.";
         setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: slowDown } : msg));
-        speakText(slowDown);
+        say(slowDown);
         return;
       }
 
       // --- Handle dataset-deleted-mid-conversation ---
       if (response.status === 404) {
         setMessages(prev => prev.map(msg => msg.id === aiMsgId
-          ? { ...msg, text: '⚠️ This dataset has been deleted. Please scan a new QR code or go back.' }
+          ? { ...msg, text: 'This project has been removed. You can scan the QR code at another one.' }
           : msg
         ));
         return;
@@ -367,7 +377,7 @@ export default function App() {
       // --- Handle QR deactivated ---
       if (response.status === 403) {
         setMessages(prev => prev.map(msg => msg.id === aiMsgId
-          ? { ...msg, text: '🔒 This project has been deactivated by the exhibitor. The bot is currently offline.' }
+          ? { ...msg, text: 'This project is switched off at the moment. You can scan the QR code at another one.' }
           : msg
         ));
         return;
@@ -377,7 +387,7 @@ export default function App() {
         const err = await response.json().catch(() => ({ detail: 'Server error' }));
         // Remove blank AI placeholder, show toast instead
         setMessages(prev => prev.filter(msg => msg.id !== aiMsgId));
-        showToast(err.detail || 'Something went wrong. Please try again.');
+        setNotice(typeof err.detail === 'string' ? err.detail : 'Something went wrong. Please try again.');
         return;
       }
 
@@ -385,6 +395,16 @@ export default function App() {
       const decoder = new TextDecoder();
       let aiText = '';
       let sentenceBuffer = '';
+      let heard = 0; // how much of the shown reply has gone to the voice
+      // The pages line is shown under the answer and never spoken (contracts/http.md).
+      const show = (done) => {
+        const { shown, source } = splitReply(aiText, done);
+        sentenceBuffer += shown.slice(heard);
+        heard = Math.max(heard, shown.length);
+        setMessages(prev => prev.map(msg => msg.id === aiMsgId
+          ? { ...msg, text: shown, pages: source?.pages, sourceProject: source?.project }
+          : msg));
+      };
 
       while (true) {
         const { done, value } = await reader.read();
@@ -396,30 +416,31 @@ export default function App() {
           const errorMsg = chunk.replace('ERROR_NOTIFICATION:', '').trim();
           // Remove the blank AI placeholder bubble
           setMessages(prev => prev.filter(msg => msg.id !== aiMsgId));
-          showToast(errorMsg);
+          setNotice(errorMsg);
           return;
         }
 
         aiText += chunk;
-        sentenceBuffer += chunk;
-        if (sentenceBuffer.match(/[.!?]\s*$/)) {
-          speakText(sentenceBuffer);
-          sentenceBuffer = '';
-        }
-        const display = aiText.split("SOURCES_METADATA:")[0];
-        setMessages(prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, text: display } : msg));
+        show(false);
+        // One sentence at a time, so the first is heard while the next is still being made.
+        const { sentences, rest } = takeSentences(sentenceBuffer);
+        sentences.forEach(say);
+        sentenceBuffer = rest;
       }
-      if (sentenceBuffer.trim()) speakText(sentenceBuffer);
+      show(true);
+      if (sentenceBuffer.trim()) say(sentenceBuffer);
 
     } catch (error) {
       if (error.name !== 'AbortError') {
-        // Remove blank AI placeholder, show toast
         setMessages(prev => prev.filter(msg => msg.id !== aiMsgId));
-        showToast('Connection lost. Check your network and try again.');
+        setNotice('The connection dropped. Please try again.');
       }
     } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
+      // Unless the visitor has already asked something else.
+      if (abortControllerRef.current === controller) {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -428,8 +449,8 @@ export default function App() {
     setActiveFile(filename);
     setIsAdmin(true);
     setIsLocked(true);
-    setHasInteracted(true);
-    setMessages([{ id: Date.now(), type: 'ai', text: `${getGreeting()}. Connected to ${cleanProductName(filename)}.` }]);
+    setMessages([]);
+    setNotice('');
     setView('chat');
   };
 
@@ -514,10 +535,26 @@ export default function App() {
     }
   };
 
-  const handleStartRecording = (e) => {
-    unlockAudio(); // Mic press is a user gesture — unlock AudioContext for iOS TTS
-    startRecording(e);
+  const handleStartTalking = () => {
+    stopEverything();
+    setNotice('');
+    startRecording();
   };
+
+  const handleHearAgain = () => {
+    const last = messages.findLast(msg => msg.type === 'ai' && msg.text);
+    if (!last) return;
+    stopEverything();
+    const { sentences, rest } = takeSentences(last.text);
+    [...sentences, rest].forEach((sentence, index) =>
+      speakText(sentence, () => setSpoken({ id: last.id, index })));
+  };
+
+  const status = isListening ? 'listening'
+    : playback === 'speaking' ? 'speaking'
+    : isTranscribing ? 'hearing'
+    : isLoading || playback === 'waiting' ? 'thinking'
+    : 'idle';
 
   // --- Phones pause timers in the background: check in as soon as the page is visible ---
   useEffect(() => {
@@ -551,7 +588,6 @@ export default function App() {
     setIsLocked(false);
     setActiveFile(null);
     setMessages([]);
-    setHasInteracted(false);
     // Clear the ?project= URL param so refreshing doesn't re-enter chat
     window.history.replaceState({}, '', '/');
     setView('goodbye');
@@ -559,7 +595,7 @@ export default function App() {
 
   return (
     <div className={`w-full h-screen text-white font-sans selection:bg-violet-500/30 relative bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 ${view === 'landing' ? 'overflow-y-auto overflow-x-hidden' : 'overflow-hidden'}`}>
-      <MouseGlow />
+      {view !== 'chat' && view !== 'goodbye' && <MouseGlow />}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-violet-600/20 blur-[120px] animate-blob" />
         <div className="absolute -bottom-[10%] -right-[10%] w-[50%] h-[50%] rounded-full bg-indigo-600/20 blur-[120px] animate-blob animation-delay-2000" />
@@ -608,23 +644,24 @@ export default function App() {
       {view === 'chat' && (
         <ChatView
           messages={messages}
-          textInput={textInput}
-          setTextInput={setTextInput}
-          isLoading={isLoading}
-          isListening={isListening}
-          isLocked={isLocked}
-          hasInteracted={hasInteracted}
-          isAdmin={isAdmin}
+          status={status}
+          notice={notice}
+          spoken={spoken}
+          projectName={cleanProductName(activeFile)}
           activeFile={activeFile}
-          files={files}
-          onSendMessage={sendMessageToBackend}
-          onStartRecording={handleStartRecording}
-          onStopRecording={stopRecording}
-          onCancelRecording={cancelRecording}
-          onInitialInteraction={handleInitialInteraction}
-          onNavigateBack={handleNavigateBack}
-          onExitChat={handleExitChat}
-          onSetActiveFile={setActiveFile}
+          isAdmin={isAdmin}
+          isMuted={isMuted}
+          onAsk={sendMessageToBackend}
+          onStartTalking={handleStartTalking}
+          onSendTalking={stopRecording}
+          onCancelTalking={cancelRecording}
+          onStop={stopEverything}
+          onHearAgain={handleHearAgain}
+          onMute={setMuted}
+          onUnlockAudio={unlockAudio}
+          onBack={handleNavigateBack}
+          onLeave={handleExitChat}
+          getLevel={isListening ? getMicLevel : getVoiceLevel}
         />
       )}
 

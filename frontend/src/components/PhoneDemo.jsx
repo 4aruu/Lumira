@@ -1,23 +1,23 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { Mic, MessageSquare, QrCode, Zap, Sparkles } from 'lucide-react';
+import { Mic, FileText, QrCode, ShieldCheck, Sparkles } from 'lucide-react';
+
+// The phone shows the real visitor screen (/?demo) drawn at a phone's width, then scaled to fit,
+// so it always matches what visitors see.
+const SCREEN = { width: 276, height: 616 };
+const PHONE_WIDTH = 390;
+const SCALE = SCREEN.width / PHONE_WIDTH;
 
 const PhoneDemo = () => {
     const sectionRef = useRef(null);
     const phoneRef = useRef(null);
-    const videoRef = useRef(null);
     const [isVisible, setIsVisible] = useState(false);
+    const [hasShown, setHasShown] = useState(false); // load the demo only once it's scrolled to
 
     useEffect(() => {
         const observer = new IntersectionObserver(
             ([entry]) => {
                 setIsVisible(entry.isIntersecting);
-                if (videoRef.current) {
-                    if (entry.isIntersecting) {
-                        videoRef.current.play().catch(() => { });
-                    } else {
-                        videoRef.current.pause();
-                    }
-                }
+                if (entry.isIntersecting) setHasShown(true);
             },
             { threshold: 0.25 }
         );
@@ -27,9 +27,9 @@ const PhoneDemo = () => {
 
     const features = [
         { icon: Mic, label: 'Voice Powered', desc: 'Ask questions naturally with voice', side: 'left', color: '168,85,247' },
-        { icon: MessageSquare, label: 'Real-time Chat', desc: 'Instant AI-powered answers', side: 'left', color: '139,92,246' },
+        { icon: ShieldCheck, label: 'Facts Only', desc: 'Answers only from the project\'s PDF', side: 'left', color: '139,92,246' },
         { icon: QrCode, label: 'QR Scan & Go', desc: 'Scan to connect instantly', side: 'right', color: '99,102,241' },
-        { icon: Zap, label: 'Lightning Fast', desc: 'Sub-second response times', side: 'right', color: '124,58,237' },
+        { icon: FileText, label: 'Shows Its Source', desc: 'Every answer names its page', side: 'right', color: '124,58,237' },
     ];
 
     return (
@@ -67,6 +67,50 @@ const PhoneDemo = () => {
                 @keyframes bounce-dot {
                     0%, 100% { transform: scale(1); opacity: 0.6; }
                     50% { transform: scale(1.4); opacity: 1; }
+                }
+
+                /* Phone first, then the cards: one column on phones,
+                   two under the phone on tablets, either side on desktops. */
+                .pd-layout {
+                    display: grid;
+                    grid-template-columns: minmax(0, 1fr);
+                    grid-template-areas: "phone" "left" "right";
+                    justify-items: center;
+                    align-items: center;
+                    gap: 40px 32px;
+                    width: 100%;
+                    max-width: 1000px;
+                }
+                .pd-phone { grid-area: phone; }
+                .pd-left { grid-area: left; }
+                .pd-right { grid-area: right; }
+                .pd-features {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 28px;
+                    width: 100%;
+                    max-width: 320px;
+                }
+                .pd-callout { flex-direction: row; text-align: left; }
+                @media (min-width: 640px) {
+                    .pd-layout {
+                        grid-template-columns: repeat(2, minmax(0, 260px));
+                        grid-template-areas: "phone phone" "left right";
+                        justify-content: center;
+                        align-items: start;
+                    }
+                }
+                @media (min-width: 960px) {
+                    .pd-layout {
+                        grid-template-columns: minmax(0, 220px) auto minmax(0, 220px);
+                        grid-template-areas: "left phone right";
+                        align-items: center;
+                    }
+                    .pd-callout-right { flex-direction: row-reverse; text-align: right; }
+                }
+                /* Very narrow phones: shrink the mockup instead of clipping it. */
+                @media (max-width: 359px) {
+                    .pd-phone { zoom: 0.85; }
                 }
             `}</style>
 
@@ -114,21 +158,9 @@ const PhoneDemo = () => {
             </div>
 
             {/* Phone + features layout */}
-            <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '40px',
-                width: '100%',
-                maxWidth: '1000px',
-                flexWrap: 'wrap',
-            }}>
+            <div className="pd-layout">
                 {/* Left features */}
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '28px',
-                    flex: '0 1 220px',
+                <div className="pd-features pd-left" style={{
                     opacity: isVisible ? 1 : 0,
                     transform: isVisible ? 'translateX(0)' : 'translateX(-60px)',
                     transition: 'all 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.3s',
@@ -141,9 +173,9 @@ const PhoneDemo = () => {
                 {/* Phone mockup */}
                 <div
                     ref={phoneRef}
+                    className="pd-phone"
                     style={{
                         position: 'relative',
-                        flex: '0 0 auto',
                         opacity: isVisible ? 1 : 0,
                         transform: isVisible ? 'translateY(0) scale(1)' : 'translateY(60px) scale(0.92)',
                         transition: 'all 1s cubic-bezier(0.16, 1, 0.3, 1) 0.15s',
@@ -212,20 +244,21 @@ const PhoneDemo = () => {
                             background: '#000',
                             position: 'relative',
                         }}>
-                            <video
-                                ref={videoRef}
-                                src="/lumira final.mp4"
-                                muted
-                                loop
-                                autoPlay
-                                playsInline
-                                style={{
-                                    width: '100%',
-                                    height: '100%',
-                                    objectFit: 'cover',
-                                    borderRadius: '34px',
-                                }}
-                            />
+                            {hasShown && (
+                                <iframe
+                                    src="/?demo"
+                                    title="A visitor asking Lumira about the GUARD project"
+                                    tabIndex={-1}
+                                    style={{
+                                        width: `${PHONE_WIDTH}px`,
+                                        height: `${SCREEN.height / SCALE}px`,
+                                        border: 0,
+                                        transform: `scale(${SCALE})`,
+                                        transformOrigin: 'top left',
+                                        pointerEvents: 'none',
+                                    }}
+                                />
+                            )}
                             {/* Screen glare */}
                             <div style={{
                                 position: 'absolute',
@@ -281,11 +314,7 @@ const PhoneDemo = () => {
                 </div>
 
                 {/* Right features */}
-                <div style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '28px',
-                    flex: '0 1 220px',
+                <div className="pd-features pd-right" style={{
                     opacity: isVisible ? 1 : 0,
                     transform: isVisible ? 'translateX(0)' : 'translateX(60px)',
                     transition: 'all 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.3s',
@@ -300,12 +329,10 @@ const PhoneDemo = () => {
 };
 
 const FeatureCallout = ({ icon: Icon, label, desc, color, delay, visible, alignRight }) => (
-    <div style={{
+    <div className={alignRight ? 'pd-callout pd-callout-right' : 'pd-callout'} style={{
         display: 'flex',
         alignItems: 'flex-start',
         gap: '14px',
-        flexDirection: alignRight ? 'row-reverse' : 'row',
-        textAlign: alignRight ? 'right' : 'left',
         opacity: visible ? 1 : 0,
         transform: visible ? 'translateY(0)' : 'translateY(20px)',
         transition: `all 0.7s cubic-bezier(0.16, 1, 0.3, 1) ${0.5 + delay}s`,

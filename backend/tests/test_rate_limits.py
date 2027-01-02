@@ -118,12 +118,7 @@ def test_session_refusals_do_not_charge_ip_on_other_routes(
     client, monkeypatch, env, method, path, kwargs
 ):
     import analytics
-    from routes import chat as chat_module
 
-    async def fake_speak(text, voice=None):
-        return {"ok": True}
-
-    monkeypatch.setattr(chat_module, "tts_speak", fake_speak)
     monkeypatch.setattr(analytics, "start_session", lambda *a, **k: None)
     _limits(monkeypatch, **{f"{env}_SESSION": "1/minute", f"{env}_IP": "3/minute"})
     for _ in range(5):
@@ -209,12 +204,7 @@ def test_exists_limited_per_endpoint_not_per_url(client, monkeypatch):
 )
 def test_other_public_routes_limited_per_session(client, monkeypatch, env, method, path, kwargs):
     import analytics
-    from routes import chat as chat_module
 
-    async def fake_speak(text, voice=None):
-        return {"ok": True}
-
-    monkeypatch.setattr(chat_module, "tts_speak", fake_speak)
     monkeypatch.setattr(analytics, "start_session", lambda *a, **k: None)
     _limits(monkeypatch, **{env: "1/minute"})
     headers = {"X-Session-ID": "s_9_zzzzzz"}

@@ -44,11 +44,7 @@ def restore_root_logger() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def isolated_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """Point every legacy storage path at tmp_path, for every test; yields the Dataset dir.
-
-    routes/files.py delete_file still builds its chroma_db path inline, so a test that deletes
-    an existing file must stub files.Chroma (see test_live_session.py).
-    """
+    """Point every legacy storage path at tmp_path, for every test; yields the Dataset dir."""
     import analytics
     from routes import analytics_routes, chat, files
 
@@ -121,3 +117,47 @@ def reset_rate_limits() -> Iterator[None]:
     limiter.reset()
     yield
     limiter.reset()
+
+
+class FakeEmbedder:
+    """Bag-of-words vectors: same words, same direction. No model download in tests."""
+
+    def _vector(self, text: str):
+        import hashlib
+        import re
+
+        import numpy as np
+
+        from rag.store import DIMENSIONS
+
+        vector = np.zeros(DIMENSIONS, dtype=np.float32)
+        for word in re.findall(r"[a-z0-9]+", text.lower()):
+            vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % DIMENSIONS] += 1.0  # noqa: S324
+        return vector
+
+    def passage_embed(self, texts):
+        return [self._vector(text) for text in texts]
+
+    def query_embed(self, query):
+        return [self._vector(query)]
+
+
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch: pytest.MonkeyPatch) -> FakeEmbedder:
+    """Every test gets the fake; rag.store never loads the real model under pytest."""
+    from rag import store
+
+    fake = FakeEmbedder()
+    monkeypatch.setattr(store, "_embedder", fake)
+    store.forget_all()
+    return fake
+
+
+@pytest.fixture
+def migrated_db(settings_env: Path) -> Path:
+    """settings_env plus `alembic upgrade head` on its database."""
+    from alembic import command
+    from alembic.config import Config
+
+    command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
+    return settings_env

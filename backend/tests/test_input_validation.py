@@ -7,6 +7,7 @@ import pytest
 def stubs(monkeypatch):
     import analytics
     from routes import chat as chat_module
+    from services import speech
 
     monkeypatch.setattr(chat_module, "ask_lumira", lambda *a, **k: iter(["ok"]))
     monkeypatch.setattr(chat_module, "_dataset_exists", lambda f: True)
@@ -15,10 +16,11 @@ def stubs(monkeypatch):
     monkeypatch.setattr(analytics, "start_session", lambda *a, **k: None)
     monkeypatch.setattr(analytics, "heartbeat_session", lambda *a, **k: None)
 
-    async def fake_speak(text, voice=None):
-        return {"spoken": text, "voice": voice}
+    async def fake_speak(text, _voice, _still_wanted):
+        return text.encode()
 
-    monkeypatch.setattr(chat_module, "tts_speak", fake_speak)
+    monkeypatch.setattr(speech, "is_loaded", lambda: True)
+    monkeypatch.setattr(speech, "speak", fake_speak)
 
 
 def _chat(client, **fields):
@@ -86,10 +88,10 @@ def test_speak_text_bounds(client, stubs, text, status):
 
 
 def test_speak_text_is_stripped(client, stubs):
-    assert client.get("/api/speak", params={"text": "  hi  "}).json()["spoken"] == "hi"
+    assert client.get("/api/speak", params={"text": "  hi  "}).content == b"hi"
 
 
-@pytest.mark.parametrize(("voice", "status"), [("emma", 200), ("robot", 422), ("AVA", 422)])
+@pytest.mark.parametrize(("voice", "status"), [("deep", 200), ("ava", 422), ("DEEP", 422)])
 def test_speak_voice_must_be_known(client, stubs, voice, status):
     response = client.get("/api/speak", params={"text": "hi", "voice": voice})
     assert response.status_code == status
@@ -98,23 +100,23 @@ def test_speak_voice_must_be_known(client, stubs, voice, status):
 # --- POST /api/stt ---
 
 
-def test_stt_empty_upload_is_400(client, monkeypatch):
-    from services import stt_service
+@pytest.fixture
+def stt_loaded(monkeypatch):
+    from services import transcription
 
-    monkeypatch.setattr(stt_service, "stt_model", object())  # loaded, never called
+    async def _heard(_data):
+        return ""
+
+    monkeypatch.setattr(transcription, "is_loaded", lambda: True)
+    monkeypatch.setattr(transcription, "transcribe", _heard)
+
+
+def test_stt_empty_upload_is_400(client, stt_loaded):
     response = client.post("/api/stt", files={"file": ("a.webm", b"")})
     assert response.status_code == 400
 
 
-class _SilentModel:
-    def transcribe(self, *args, **kwargs):
-        return [], None
-
-
 @pytest.mark.parametrize(("size", "status"), [(10 * 1024 * 1024, 200), (10 * 1024 * 1024 + 1, 413)])
-def test_stt_audio_size_limit(client, monkeypatch, size, status):
-    from services import stt_service
-
-    monkeypatch.setattr(stt_service, "stt_model", _SilentModel())
+def test_stt_audio_size_limit(client, stt_loaded, size, status):
     response = client.post("/api/stt", files={"file": ("a.webm", b"\0" * size)})
     assert response.status_code == status

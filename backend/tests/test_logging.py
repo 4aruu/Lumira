@@ -152,3 +152,18 @@ def test_configure_logging_routes_uvicorn_loggers_to_root(
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         assert logging.getLogger(name).handlers == []
         assert logging.getLogger(name).propagate is True
+
+
+def test_access_log_leaves_out_what_was_asked_for(
+    tmp_path, restore_root_logger, restore_uvicorn_loggers
+):
+    """/api/speak carries the answer in its address, which must not end up in the log."""
+    from core.logging import configure_logging
+
+    configure_logging("INFO", tmp_path)
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/speak?text=my+secret", "1.1", 200
+    )
+    logged = (tmp_path / "lumira.log").read_text("utf-8")
+    assert "GET /api/speak HTTP/1.1" in logged
+    assert "secret" not in logged

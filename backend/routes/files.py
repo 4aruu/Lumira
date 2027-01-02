@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import shutil
@@ -11,10 +12,12 @@ from core.config import get_settings
 from core.ratelimit import ip_limit
 from core.security import require_exhibitor
 from services.upload_validation import InvalidUpload, check_content
-from langchain_chroma import Chroma
-from langchain_community.embeddings.fastembed import FastEmbedEmbeddings
 
-from ingest import ingest_document
+from pathlib import Path
+
+from rag import index as rag_index
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -234,7 +237,7 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
     with open(file_path, "wb") as buffer:
         buffer.write(content)
 
-    background_tasks.add_task(ingest_document, file_path)
+    background_tasks.add_task(rag_index.index_in_background, Path(file_path))
     return {"status": "File uploaded successfully", "filename": safe_name}
 
 
@@ -242,6 +245,11 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
 def list_files():
     upload_dir = _get_upload_dir()
     qr_status = _load_qr_status()
+    try:
+        index_states = rag_index.states()
+    except Exception:
+        logger.exception("could not read the search index state")
+        index_states = {}
     try:
         file_list = []
         for f in os.listdir(upload_dir):
@@ -256,6 +264,9 @@ def list_files():
                 "status": "Active",
                 "qr_active": qr_status.get(f, "inactive") == "active",
                 "qr_state": qr_status.get(f, "inactive"),
+                # Not indexed yet: the startup sync or the upload's background task is on it.
+                "index": index_states.get(f, ("building", None))[0],
+                "index_error": index_states.get(f, ("building", None))[1],
             })
         return {"files": file_list}
     except Exception as e:
@@ -265,10 +276,8 @@ def list_files():
 
 @router.delete("/api/files/{filename}", dependencies=[Depends(require_exhibitor)])
 def delete_file(filename: str):
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     safe_name = _sanitize_filename(filename)
     file_path = os.path.join(_get_upload_dir(), safe_name)
-    db_path = os.path.join(base_dir, "chroma_db")
 
     # --- Check file exists ---
     if not os.path.exists(file_path):
@@ -281,15 +290,13 @@ def delete_file(filename: str):
         print(f"❌ Failed to delete file: {e}")
         raise HTTPException(500, f"Failed to delete file: {e}")
 
-    # --- Clean up vector store ---
+    # --- Remove it from the search index ---
+    # Non-critical once the file is gone: chat refuses a project whose PDF is missing, and the
+    # next startup sync drops what is left.
     try:
-        embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
-        vector_store = Chroma(persist_directory=db_path, embedding_function=embeddings)
-        vector_store.delete(where={"source": file_path})
-        print(f"✅ Deleted vectors for: {safe_name}")
-    except Exception as e:
-        # Vector cleanup is non-critical — file is already deleted
-        print(f"⚠️ Vector cleanup failed for {safe_name}: {e}")
+        rag_index.remove(safe_name)
+    except Exception:
+        logger.exception("search index cleanup failed", extra={"fields": {"project": safe_name}})
 
     return {"status": "Deleted", "filename": safe_name}
 
@@ -301,9 +308,8 @@ def delete_file(filename: str):
 def _extract_text_from_file(file_path: str, ext: str) -> str:
     """Extract plain text from PDF, DOCX, or TXT."""
     if ext == ".pdf":
-        from langchain_community.document_loaders import PyPDFLoader
-        docs = PyPDFLoader(file_path).load()
-        return "\n\n".join(d.page_content for d in docs)
+        from pypdf import PdfReader
+        return "\n\n".join(page.extract_text() or "" for page in PdfReader(file_path).pages)
     elif ext == ".txt":
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             return f.read()
@@ -329,7 +335,7 @@ def _convert_text_to_dataset_pdf(text: str, output_path: str, original_name: str
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 12, f"Knowledge Dataset: {original_name}", ln=True)
+    pdf.cell(0, 12, f"Knowledge Dataset: {original_name}", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 11)
     pdf.ln(4)
 
@@ -341,10 +347,10 @@ def _convert_text_to_dataset_pdf(text: str, output_path: str, original_name: str
             continue
         # encode to latin-1 dropping chars that can't be encoded
         try:
-            pdf.multi_cell(0, 7, para)
+            pdf.multi_cell(0, 7, para, new_x="LMARGIN", new_y="NEXT")
         except Exception:
             safe_para = para.encode("latin-1", errors="replace").decode("latin-1")
-            pdf.multi_cell(0, 7, safe_para)
+            pdf.multi_cell(0, 7, safe_para, new_x="LMARGIN", new_y="NEXT")
 
     pdf.output(output_path)
 
@@ -357,7 +363,7 @@ async def convert_document_to_dataset(
     """
     Upload any PDF / TXT / DOCX document.
     The backend extracts all text, wraps it into a clean PDF, saves it as a
-    new dataset, and triggers ingestion into the vector store.
+    new dataset, and indexes it for search.
     The resulting dataset is immediately available in the dashboard.
     """
     if not file.filename:
@@ -400,8 +406,8 @@ async def convert_document_to_dataset(
         _convert_text_to_dataset_pdf(raw_text, output_path, base_name)
         print(f"✅ Dataset PDF written: {output_path}")
 
-        # 3. Ingest into Chroma in the background
-        background_tasks.add_task(ingest_document, output_path)
+        # 3. Index it in the background
+        background_tasks.add_task(rag_index.index_in_background, Path(output_path))
 
         return {
             "status": "converted",

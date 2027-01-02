@@ -17,12 +17,17 @@ from core.logging import configure_logging
 from core.middleware import RequestIdMiddleware
 from core.ratelimit import limiter, rate_limit_exceeded_handler
 from core.readiness import database_check, registry
+from get_models import PARAKEET, SUPERTONIC
+from rag import index as rag_index
+from rag import store as rag_store
+from routes import files as files_routes
 from routes.analytics_routes import router as analytics_router
 from routes.auth_routes import router as auth_router
 from routes.chat import router as chat_router
 from routes.files import router as files_router
 from routes.health import router as health_router
-from services import answer_model, stt_service
+from routes.site import router as site_router
+from services import answer_model, speech, transcription
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +42,14 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         # Models load before the first request, so the first visitor doesn't wait for them.
         if settings.stt_enabled:
-            stt_service.load_stt_model()
+            transcription.load(settings.data_dir / "models" / PARAKEET.name)
+        speech.load(settings.data_dir / "models" / SUPERTONIC.name)
         answer_model.load_answer_model()
+        try:
+            rag_store.load_embedder()
+        except Exception:  # Lumira still starts; /api/ready reports search_index as not ok
+            logger.exception("embedding model failed to load")
+        rag_index.sync_in_background(Path(files_routes._get_upload_dir()))
         yield
 
     app = FastAPI(lifespan=lifespan)
@@ -59,14 +70,17 @@ def create_app(settings: Settings) -> FastAPI:
 
     registry.register("database", database_check)
     registry.register("answer_model", answer_model.answer_model_check)
+    registry.register("speech", speech.check)
+    registry.register("search_index", rag_index.check)
     if settings.stt_enabled:
-        registry.register("transcription", stt_service.transcription_check)
+        registry.register("transcription", transcription.check)
 
     app.include_router(health_router)
     app.include_router(chat_router)
     app.include_router(files_router)
     app.include_router(analytics_router)
     app.include_router(auth_router)
+    app.include_router(site_router)
 
     if FRONTEND_DIST.is_dir():
         logger.info("serving frontend build", extra={"fields": {"path": str(FRONTEND_DIST)}})

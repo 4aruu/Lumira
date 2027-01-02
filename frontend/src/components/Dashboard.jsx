@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     UploadCloud, FileText, BarChart3,
     QrCode as QrIcon, Sparkles, LogOut, Trash2, RefreshCw, Play,
     Users, MessageSquare, Clock, Activity, X, Eraser, BookOpen, Loader, Power, Skull, RefreshCcw
 } from 'lucide-react';
-import { CLIENT_URL } from '../config';
+import { phonesCannotOpen, visitorLink } from '../visitorLink';
 import { apiFetch } from '../api';
 import AnimatedQR from './AnimatedQR';
 
@@ -18,6 +18,18 @@ const Dashboard = ({
     const convertInputRef = useRef(null);
     const [converting, setConverting] = useState(false);
     const [convertStatus, setConvertStatus] = useState(null); // {type:'success'|'error', msg:''}
+    const [visitorUrl, setVisitorUrl] = useState(null); // where phones reach Lumira (PUBLIC_URL)
+
+    useEffect(() => {
+        const controller = new AbortController();
+        apiFetch('/api/site', { auth: true, signal: controller.signal })
+            .then(res => (res.ok ? res.json() : Promise.reject(new Error(`status ${res.status}`))))
+            .then(data => setVisitorUrl(data.visitor_url || null))
+            .catch(err => {
+                if (err.name !== 'AbortError') console.warn('visitor address unavailable; QR codes use this page\'s address', err);
+            });
+        return () => controller.abort();
+    }, []);
 
     return (
         <div className="flex h-full z-10 relative">
@@ -273,6 +285,14 @@ const Dashboard = ({
                                     <div>
                                         <p className="text-white font-semibold">{f.name}</p>
                                         <p className="text-slate-500 text-sm">{f.size}</p>
+                                        {f.index === 'building' && (
+                                            <p className="text-amber-400 text-xs">Getting ready to answer…</p>
+                                        )}
+                                        {f.index === 'failed' && (
+                                            <p className="text-red-400 text-xs" role="alert">
+                                                Lumira can't read this PDF: {f.index_error || 'unknown reason'}. Upload a text PDF instead.
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 
@@ -388,7 +408,7 @@ const Dashboard = ({
                                 </div>
 
                                 <AnimatedQR
-                                    value={`${CLIENT_URL}/?project=${showQrFor}`}
+                                    value={visitorLink(showQrFor, visitorUrl)}
                                     size={280}
                                     productName={showQrFor}
                                 />
@@ -396,6 +416,11 @@ const Dashboard = ({
                                 <p className="text-xs text-violet-400/70 font-mono tracking-wider mt-6">
                                     SCAN TO CONNECT
                                 </p>
+                                {phonesCannotOpen(visitorUrl) && (
+                                    <p role="alert" className="text-sm text-amber-300 mt-4">
+                                        Phones can't open this code: it points at this laptop. Set PUBLIC_URL to your visitor address and restart Lumira.
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -240,3 +240,121 @@ def test_rate_limit_invalid_rejected(monkeypatch, variable):
     with pytest.raises(ValidationError) as exc:
         Settings(_env_file=None)
     assert variable.lower() in str(exc.value)
+
+
+# --- RAG agent settings (specs/004-rag-agent, tasks T003-T004) ---
+
+RAG_DEFAULTS = {
+    "rag_parallel": 4,
+    "rag_max_waiting": 8,
+    "rag_relevance_min": 0.45,
+}
+
+
+def test_rag_defaults(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)
+    for name, default in RAG_DEFAULTS.items():
+        assert getattr(settings, name) == default
+    # Measured in T026 and left out (specs/004-rag-agent/verification.md): no reranker setting.
+    assert not hasattr(settings, "rag_reranker")
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("RAG_PARALLEL", "0"),
+        ("RAG_PARALLEL", "9"),
+        ("RAG_PARALLEL", "four"),
+        ("RAG_MAX_WAITING", "-1"),
+        ("RAG_MAX_WAITING", "101"),
+        ("RAG_RELEVANCE_MIN", "-0.1"),
+        ("RAG_RELEVANCE_MIN", "1.5"),
+    ],
+)
+def test_rag_invalid_rejected(monkeypatch, variable, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv(variable, value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert variable.lower() in str(exc.value)
+
+
+def test_rag_values_read_from_environment(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("RAG_PARALLEL", "3")
+    monkeypatch.setenv("RAG_MAX_WAITING", "0")
+    monkeypatch.setenv("RAG_RELEVANCE_MIN", "0.42")
+    settings = Settings(_env_file=None)
+    assert (settings.rag_parallel, settings.rag_max_waiting) == (3, 0)
+    assert settings.rag_relevance_min == 0.42
+
+
+def test_visitor_address_off_by_default(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)
+    assert settings.public_url is None
+    assert settings.tunnel_name is None
+
+
+def test_visitor_address_read_and_tidied(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", " https://Lumira.Example.com/ ")
+    monkeypatch.setenv("TUNNEL_NAME", "lumira-booth")
+    settings = Settings(_env_file=None)
+    assert settings.public_url == "https://lumira.example.com"
+    assert settings.tunnel_name == "lumira-booth"
+
+
+def test_blank_visitor_address_means_none(monkeypatch):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", "")
+    monkeypatch.setenv("TUNNEL_NAME", " ")
+    settings = Settings(_env_file=None)
+    assert (settings.public_url, settings.tunnel_name) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://lumira.example.com",  # phones only allow the microphone over https
+        "lumira.example.com",
+        "https://",
+        "https://lumira.example.com/chat",
+        "https://lumira.example.com?project=x",
+        "https://lumira.example.com#top",
+        "https://user@lumira.example.com",
+        "https://lumira example.com",
+    ],
+)
+def test_public_url_must_be_an_https_address(monkeypatch, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("PUBLIC_URL", value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "public_url" in str(exc.value)
+
+
+@pytest.mark.parametrize("value", ["two words", "../escape", "a/b", "x" * 65, "-starts-with-dash"])
+def test_tunnel_name_is_a_plain_name(monkeypatch, value):
+    from core.config import Settings
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("TUNNEL_NAME", value)
+    with pytest.raises(ValidationError) as exc:
+        Settings(_env_file=None)
+    assert "tunnel_name" in str(exc.value)

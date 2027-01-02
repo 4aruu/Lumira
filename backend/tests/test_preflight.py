@@ -109,20 +109,22 @@ def test_closing_the_question_is_a_plain_problem(env_file):
 
 def test_running_ollama_with_the_model_needs_nothing(monkeypatch):
     from core.preflight import ensure_ollama
+    from services import answer_model
 
     def _no_start():
         raise AssertionError("already running")
 
-    with fake_ollama(["llama3.2:latest"]) as server:
+    with fake_ollama([answer_model.MODEL]) as server:
         monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
         ensure_ollama(start=_no_start)
 
 
 def test_ollama_is_started_when_it_is_off(monkeypatch):
     from core.preflight import ensure_ollama
+    from services import answer_model
 
     monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{_free_port()}")
-    with fake_ollama(["llama3.2:latest"]) as server:
+    with fake_ollama([answer_model.MODEL]) as server:
 
         def _start():
             monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
@@ -140,10 +142,11 @@ def test_ollama_that_never_comes_up_is_a_plain_problem(monkeypatch):
 
 def test_missing_answer_model_says_how_to_get_it(monkeypatch):
     from core.preflight import StartupProblem, ensure_ollama
+    from services import answer_model
 
     with fake_ollama([]) as server:
         monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.port}")
-        with pytest.raises(StartupProblem, match="ollama pull llama3.2"):
+        with pytest.raises(StartupProblem, match=f"ollama pull {answer_model.MODEL}"):
             ensure_ollama()
 
 
